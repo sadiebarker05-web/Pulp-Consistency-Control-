@@ -1,0 +1,969 @@
+import marimo
+
+__generated_with = "0.26.0"
+app = marimo.App(width="medium", app_title="Pulp Consistency Control — Recycled Paper Mill")
+
+
+@app.cell(hide_code=True)
+def _():
+    import marimo as mo
+    import numpy as np
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    # Professional palette ONLY (BUILD_PLAN section 2):
+    NAVY = "#1B2A4A"
+    SLATE = "#64748B"
+    TEAL = "#0F766E"
+    AMBER = "#D97706"
+    BLUE = "#2563EB"
+    RED = "#B91C1C"
+    GREY = "#9CA3AF"
+    LIGHT = "#F1F5F9"
+
+    plt.rcParams.update(
+        {
+            "axes.facecolor": "white",
+            "figure.facecolor": "white",
+            "axes.edgecolor": SLATE,
+            "axes.labelcolor": NAVY,
+            "xtick.color": NAVY,
+            "ytick.color": NAVY,
+            "text.color": NAVY,
+            "axes.grid": True,
+            "grid.color": "#E2E8F0",
+            "grid.linewidth": 0.7,
+        }
+    )
+    return AMBER, BLUE, GREY, LIGHT, NAVY, RED, SLATE, TEAL, mo, np, plt
+
+
+@app.cell(hide_code=True)
+def _(np):
+    DT = 0.05
+    T_END = 60.0
+    EVENT_T = 5.0
+    V_MIN, V_MAX = 800.0, 3200.0
+    FW_MAX = 350.0
+
+    def simulate(mode, controller, valve_pct, Kc, Ti, Td, Csp, scenario,
+                 Cin_base, Fs, theta, sigma, V0):
+        """Simulate the dilution / consistency-control step (BUILD_PLAN section 7).
+
+        Balances (perfect mixing, changing chest volume):
+            dV/dt = Fs + Fw - Fout          (Fout fixed at the starting steady total)
+            dC/dt = [Fs*(Cin - C) - Fw*C] / V
+        Measurement: Cmeas(t) = C(t - theta) + noise(sigma), rng seed 42.
+        Controller acts on u = -e = Cmeas - Csp (positive when the stock is
+        too thick and needs more water), around the steady-state bias flow.
+        """
+        n = int(T_END / DT) + 1
+        t = np.linspace(0, T_END, n)
+        Fw_bias = Fs * (Cin_base - Csp) / Csp if Csp > 0 else 0.0
+        Fout_base = Fs + Fw_bias
+        rng = np.random.default_rng(42)
+        noise = rng.normal(0.0, sigma, n) if sigma > 0 else np.zeros(n)
+        delay = int(round(theta / DT))
+        hist = [Csp] * (delay + 1)
+
+        C_arr = np.zeros(n); Cm_arr = np.zeros(n); Fw_arr = np.zeros(n)
+        V_arr = np.zeros(n); Csp_arr = np.zeros(n); Cin_arr = np.zeros(n)
+        Fout_arr = np.zeros(n)
+        C = Csp; V = V0
+        int_u = 0.0; d_filt = 0.0; prev_meas = Csp
+        saturated = False; chest_flag = ""
+        alpha = DT / (0.1 + DT)  # derivative filter, time constant 0.1 min
+
+        for i in range(n):
+            ti = t[i]
+            ev = ti >= EVENT_T - 1e-9
+            Csp_t = Csp + 0.3 if (ev and scenario.startswith("Setpoint")) else Csp
+            if ev and scenario.startswith("Bad bale"):
+                Cin_t = 10.0
+            elif ev and scenario.startswith("Clean batch"):
+                Cin_t = 6.5
+            else:
+                Cin_t = Cin_base
+            Fout_t = Fout_base * 1.15 if (ev and scenario.startswith("Downstream")) else Fout_base
+
+            delayed = hist[0] if delay > 0 else C
+            Cmeas = max(0.0, delayed + noise[i])
+
+            if mode == "Manual":
+                Fw = valve_pct / 100.0 * FW_MAX
+            else:
+                u = Cmeas - Csp_t  # = -e: positive when too thick, needs more water
+                raw_d = (Cmeas - prev_meas) / DT
+                d_filt += alpha * (raw_d - d_filt)
+                use_i = controller != "Proportional only"
+                use_d = controller == "Proportional + Integral + Derivative"
+                int_trial = int_u + u * DT if use_i else int_u
+                Fw_trial = (Fw_bias + Kc * u
+                            + (Kc / Ti * int_trial if use_i else 0.0)
+                            + (Kc * Td * d_filt if use_d else 0.0))
+                # Anti-windup: do not accept the integral step while the valve
+                # is saturated AND u would push it further into saturation.
+                if not ((Fw_trial > FW_MAX and u > 0) or (Fw_trial < 0 and u < 0)):
+                    int_u = int_trial
+                Fw = (Fw_bias + Kc * u
+                      + (Kc / Ti * int_u if use_i else 0.0)
+                      + (Kc * Td * d_filt if use_d else 0.0))
+            prev_meas = Cmeas
+            Fw = float(np.clip(Fw, 0.0, FW_MAX))
+            if Fw >= FW_MAX or Fw <= 0.0:
+                saturated = True
+
+            C_arr[i] = C; Cm_arr[i] = Cmeas; Fw_arr[i] = Fw; V_arr[i] = V
+            Csp_arr[i] = Csp_t; Cin_arr[i] = Cin_t; Fout_arr[i] = Fout_t
+
+            dV = Fs + Fw - Fout_t
+            dC = (Fs * (Cin_t - C) - Fw * C) / V
+            V_new = V + dV * DT
+            if V_new <= V_MIN:
+                V_new = V_MIN; chest_flag = "low"
+            elif V_new >= V_MAX:
+                V_new = V_MAX; chest_flag = "high"
+            V = V_new
+            C = float(np.clip(C + dC * DT, 0.0, 15.0))
+            hist.append(C)
+            if len(hist) > delay + 1:
+                hist.pop(0)
+
+        return dict(t=t, C=C_arr, Cmeas=Cm_arr, Fw=Fw_arr, V=V_arr, Csp=Csp_arr,
+                    Cin=Cin_arr, Fout=Fout_arr, saturated=saturated,
+                    chest_flag=chest_flag, Fw_bias=Fw_bias)
+
+    def compute_metrics(res):
+        """Overshoot, settling time, steady-state error, IAE (BUILD_PLAN 9.2)."""
+        t, C, Csp = res["t"], res["C"], res["Csp"]
+        dt = t[1] - t[0]
+        iae = float(np.sum(np.abs(Csp - C)) * dt)
+        sse = float(np.mean(Csp[-200:] - C[-200:]))  # final 10 minutes
+        ev_idx = int(np.searchsorted(t, EVENT_T))
+        Csp_final = Csp[-1]
+        post = C[ev_idx:]
+        viol = np.where(np.abs(post - Csp_final) > 0.1)[0]
+        if len(viol) == 0:
+            settling = 0.0
+        elif viol[-1] >= len(post) - 1:
+            settling = None  # did not settle within the run
+        else:
+            settling = float(t[ev_idx + viol[-1] + 1] - EVENT_T)
+        step = Csp_final - Csp[0]
+        if abs(step) > 1e-9:
+            if step > 0:
+                overshoot = max(0.0, (post.max() - Csp_final) / step * 100.0)
+            else:
+                overshoot = max(0.0, (Csp_final - post.min()) / abs(step) * 100.0)
+        else:
+            peak_dev = float(np.max(np.abs(post - Csp_final))) if len(post) else 0.0
+            if peak_dev < 1e-9:
+                overshoot = 0.0
+            else:
+                direction = np.sign(post[np.argmax(np.abs(post - Csp_final))] - Csp_final)
+                opp = -direction * (post - Csp_final)
+                overshoot = float(max(0.0, opp.max()) / peak_dev * 100.0)
+        return dict(iae=iae, sse=sse, settling=settling,
+                    overshoot_pct=float(overshoot))
+
+    return compute_metrics, simulate
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mode_radio = mo.ui.radio(
+        options=["Manual", "Automatic"],
+        value="Automatic",
+        label="Control mode — Manual: you move the water valve yourself. Automatic: the controller moves it.",
+    )
+    valve_slider = mo.ui.slider(0, 100, step=1, value=48,
+                                label="Manual mode only — water valve opening (%) — 48% is about 167 litres per minute, the steady value")
+    controller_dropdown = mo.ui.dropdown(
+        options=["Proportional only",
+                 "Proportional + Integral",
+                 "Proportional + Integral + Derivative"],
+        value="Proportional + Integral",
+        label="Automatic mode — controller type",
+    )
+    scenario_dropdown = mo.ui.dropdown(
+        options=["No change (stay at setpoint)",
+                 "Setpoint change at 5 min (+0.3%)",
+                 "Bad bale: incoming consistency 8% to 10% at 5 min",
+                 "Clean batch: incoming consistency 8% to 6.5% at 5 min",
+                 "Downstream demand +15% at 5 min"],
+        value="Bad bale: incoming consistency 8% to 10% at 5 min",
+        label="What happens at 5 minutes into the run?",
+    )
+    csp_slider = mo.ui.slider(2.5, 3.5, step=0.1, value=3.0,
+                              label="Consistency setpoint (%) — the run also starts at this value")
+    kc_slider = mo.ui.slider(10, 400, step=5, value=120,
+                             label="Controller gain Kc (litres per minute per percentage point) — Automatic mode")
+    ti_slider = mo.ui.slider(0.5, 20.0, step=0.5, value=4.0,
+                             label="Integral time Ti (minutes) — used by Proportional + Integral and Proportional + Integral + Derivative only")
+    td_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=0.3,
+                             label="Derivative time Td (minutes) — used by Proportional + Integral + Derivative only")
+    cin_slider = mo.ui.slider(6.0, 10.0, step=0.5, value=8.0,
+                              label="Incoming thick-stock consistency before the 5-minute event (%)")
+    fs_slider = mo.ui.slider(80, 120, step=5, value=100,
+                             label="Thick-stock flow (litres per minute)")
+    theta_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=0.5,
+                                label="Dead time theta (minutes) — transport plus sensor delay")
+    sigma_slider = mo.ui.slider(0.0, 0.15, step=0.01, value=0.03,
+                                label="Measurement noise sigma (percentage points)")
+    v0_slider = mo.ui.slider(1200, 3000, step=100, value=2000,
+                             label="Starting chest volume (litres) — a fuller chest responds more slowly")
+
+    q1 = mo.ui.radio(
+        options={
+            "The controller believes the stock is too thin, so it reduces the dilution water, and the true consistency rises above the setpoint while the displayed value still looks correct": "bias_up",
+            "The controller believes the stock is too thick, so it adds more dilution water, and the true consistency falls below the setpoint while the displayed value still looks correct": "bias_down",
+            "The controller detects the fouling on its own and corrects the reading, so the true consistency stays at the setpoint and the displayed value stays correct as well": "auto_correct",
+            "The controller ignores the measured value completely and holds the water valve where it was, so the true consistency stays exactly where it was before the fouling began": "ignores",
+        },
+        label="Question 1. The consistency sensor slowly becomes coated with fibre and begins reading 0.4 percentage points lower than the true consistency. What does the controller do, and what happens to the real stock?",
+    )
+    q2 = mo.ui.radio(
+        options={
+            "The valve is saturated because it cannot open any further, and the integral action that kept building up during saturation causes a large overshoot in the opposite direction once the thick bale has passed": "windup",
+            "The valve is saturated because it cannot open any further, and the integral action stops building up by itself, so the consistency returns smoothly to the setpoint once the thick bale has passed": "no_windup",
+            "The valve has failed mechanically and will never move again, and the integral action has no effect at all on what happens once the thick bale has passed the sensor": "failed",
+            "The valve is saturated because it is fully closed, and the integral action that kept building up causes the consistency to rise even higher once the thick bale has passed": "closed",
+        },
+        label="Question 2. A very thick bale raises the incoming consistency so much that the water valve opens fully, stays at 100 percent, and the consistency is still above the setpoint. What is this situation called, and what extra problem can appear when the bale passes?",
+    )
+    q3 = mo.ui.radio(
+        options={
+            "It is a disturbance, because it is a change in the incoming stock that the controller did not cause and cannot prevent, so the controller can only react to it after it affects the measurement": "disturbance",
+            "It is a setpoint change, because the desired consistency for the paper machine changes every time a different bale enters the pulper at the start of the line": "setpoint",
+            "It is the manipulated variable, because the incoming consistency is the quantity the controller adjusts directly in order to hold the outgoing consistency constant": "manipulated",
+            "It is measurement noise, because any change in the incoming stock is random and averages out to zero before it can affect the consistency leaving the chest": "noise",
+        },
+        label="Question 3. Recycled bales vary from load to load, so the consistency of the stock entering the dilution step keeps stepping up and down. In the language of the model on the first tab, what is this variation?",
+    )
+    q4 = mo.ui.radio(
+        options={
+            "The extra dead time means the controller keeps acting on old measurements and over-corrects, so the loop oscillates, and it needs gentler tuning with a smaller gain and slower integral action": "deadtime",
+            "The extra dead time means the controller receives the measurements sooner than before, so it corrects too early, and it needs stronger tuning with a larger gain and faster integral action": "sooner",
+            "The extra dead time has no effect on the loop at all, because dead time changes only the displayed value and never changes the way the controller behaves in practice": "no_effect",
+            "The extra dead time makes the chest respond faster than before, because less stock is waiting in the line, and a faster process is always easier for the controller to handle well": "faster",
+        },
+        label="Question 4. A sensor line becomes partly plugged, which doubles the time between a real change in consistency and the moment the measurement shows it. A loop that was well tuned before now begins to oscillate. Why does this happen?",
+    )
+    q5 = mo.ui.radio(
+        options={
+            "A nearly empty chest holds very little stock, so the same change in water flow changes the consistency much faster, and tuning that was suitable for a full chest is now too aggressive for the faster process": "small_volume",
+            "A nearly empty chest holds very little stock, so the consistency cannot change at all until the chest fills again, and the controller appears to stop working for a long period of time": "no_change",
+            "A nearly empty chest means the sensor is measuring mostly water, so the controller is misled, and the real problem is a measurement fault rather than a change in the process itself": "sensor_water",
+            "A nearly empty chest changes only the level indication on the screen, because the volume of stock in the chest has no effect on how quickly the consistency responds to water": "level_only",
+        },
+        label="Question 5. During a production surge the stock chest runs nearly empty. The consistency loop, which behaved well all week, suddenly becomes jumpy and hard to control. Why does the level in the chest matter to the control loop?",
+    )
+    q6 = mo.ui.radio(
+        options={
+            "Derivative action responds to how fast the measurement changes, and noise makes that rate of change look enormous, so the valve chatters, and mills usually use proportional and integral action only, or heavily filtered derivative action, on consistency loops": "deriv_noise",
+            "Derivative action responds to the size of the measurement, and noise makes the measurement look much larger than it is, so the valve opens too far and then stays open for a long time afterwards": "deriv_size",
+            "Derivative action is designed only for temperature loops, and using it on any consistency loop always makes the valve chatter, no matter how clean and steady the measurement signal happens to be": "temp_only",
+            "Derivative action slows the controller down so much that it cannot keep up with the noise, so the valve moves in a slow regular cycle, and mills usually respond by increasing the derivative action further": "deriv_slow",
+        },
+        label="Question 6. An engineer adds strong derivative action to a consistency loop whose measurement is noisy. The water valve begins moving rapidly back and forth. Why does this happen, and what do mills usually do instead?",
+    )
+    return (
+        cin_slider, controller_dropdown, csp_slider, fs_slider, kc_slider,
+        mode_radio, q1, q2, q3, q4, q5, q6, scenario_dropdown, sigma_slider,
+        td_slider, theta_slider, ti_slider, v0_slider, valve_slider,
+    )
+
+
+@app.cell(hide_code=True)
+def _(
+    AMBER, BLUE, GREY, NAVY, RED, SLATE, TEAL,
+    cin_slider, compute_metrics, controller_dropdown, csp_slider, fs_slider,
+    kc_slider, mode_radio, np, plt, scenario_dropdown, sigma_slider, simulate,
+    td_slider, theta_slider, ti_slider, v0_slider, valve_slider,
+):
+    res = simulate(
+        mode=mode_radio.value,
+        controller=controller_dropdown.value,
+        valve_pct=float(valve_slider.value),
+        Kc=float(kc_slider.value),
+        Ti=float(ti_slider.value),
+        Td=float(td_slider.value),
+        Csp=float(csp_slider.value),
+        scenario=scenario_dropdown.value,
+        Cin_base=float(cin_slider.value),
+        Fs=float(fs_slider.value),
+        theta=float(theta_slider.value),
+        sigma=float(sigma_slider.value),
+        V0=float(v0_slider.value),
+    )
+    met = compute_metrics(res)
+    t, C, Cm, Fw, V, Csp_s = res["t"], res["C"], res["Cmeas"], res["Fw"], res["V"], res["Csp"]
+
+    # Plot 1 — consistency
+    fig1, ax1 = plt.subplots(figsize=(9, 3.4))
+    ax1.fill_between(t, Csp_s - 0.1, Csp_s + 0.1, color=TEAL, alpha=0.08,
+                     label="Setpoint ± 0.1 percentage points")
+    ax1.plot(t, Cm, color=GREY, lw=0.7, label="Measured consistency (delayed, noisy)")
+    ax1.plot(t, C, color=TEAL, lw=2.2, label="True consistency")
+    ax1.plot(t, Csp_s, color=AMBER, lw=1.6, ls="--", label="Setpoint")
+    ax1.axvline(5.0, color=SLATE, lw=0.9, ls=":")
+    ax1.set_xlabel("Time (minutes)")
+    ax1.set_ylabel("Consistency (%)")
+    ax1.set_title("Consistency response — true, measured, and setpoint", color=NAVY, weight="bold", fontsize=11)
+    ax1.legend(loc="best", fontsize=8)
+    fig1.tight_layout()
+
+    # Plot 2 — dilution water flow
+    fig2, ax2 = plt.subplots(figsize=(9, 2.8))
+    ax2.plot(t, Fw, color=BLUE, lw=2.0, label="Dilution-water flow")
+    ax2.axhline(350, color=RED, lw=1.0, ls="--", label="Valve fully open (350 litres per minute)")
+    ax2.axhline(0, color=SLATE, lw=0.8)
+    ax2.axvline(5.0, color=SLATE, lw=0.9, ls=":")
+    if res["saturated"]:
+        ax2.annotate("Valve saturated — fully open or fully closed",
+                     xy=(30, 345), fontsize=9, color=RED, weight="bold")
+    ax2.set_xlabel("Time (minutes)")
+    ax2.set_ylabel("Water flow (litres per minute)")
+    ax2.set_title("Dilution-water flow — the manipulated variable", color=NAVY, weight="bold", fontsize=11)
+    ax2.legend(loc="best", fontsize=8)
+    fig2.tight_layout()
+
+    # Plot 3 — chest volume
+    fig3, ax3 = plt.subplots(figsize=(9, 2.8))
+    ax3.plot(t, V, color=SLATE, lw=2.0, label="Chest volume")
+    ax3.axhline(3200, color=RED, lw=1.0, ls="--", label="Chest full limit (3,200 litres)")
+    ax3.axhline(800, color=RED, lw=1.0, ls="--", label="Chest empty limit (800 litres)")
+    ax3.axvline(5.0, color=SLATE, lw=0.9, ls=":")
+    ax3.set_xlabel("Time (minutes)")
+    ax3.set_ylabel("Volume (litres)")
+    ax3.set_title("Stock chest volume — a fuller chest responds more slowly", color=NAVY, weight="bold", fontsize=11)
+    ax3.legend(loc="best", fontsize=8)
+    fig3.tight_layout()
+
+    _settle_txt = ("did not settle within the 60-minute run" if met["settling"] is None
+                   else f"{met['settling']:.1f} minutes after the 5-minute event")
+    metrics_md = (
+        "## Results for this run\n\n"
+        "| Measure | Plain meaning | Value for this run |\n"
+        "|---|---|---|\n"
+        f"| Overshoot | How far past the setpoint the consistency went, compared with the size of the change | {met['overshoot_pct']:.1f}% |\n"
+        f"| Settling time | How long until the consistency gets within 0.1 percentage points of the setpoint and stays there | {_settle_txt} |\n"
+        f"| Steady-state error | The gap that remains between the consistency and the setpoint once everything has calmed down (average over the final 10 minutes) | {met['sse']:+.3f} percentage points |\n"
+        f"| Integral of absolute error (advanced) | One number for the total time spent away from the setpoint — lower is better | {met['iae']:.2f} percentage-point minutes |\n\n"
+        f"Starting steady water flow for these settings: **{res['Fw_bias']:.1f} litres per minute**. "
+        f"{'**The valve saturated during this run** — it spent time fully open or fully closed, so the controller was asking for more than the valve could deliver. ' if res['saturated'] else ''}"
+        f"{'**Chest warning:** the chest reached its low limit — the response becomes very fast and the pump would risk cavitation. ' if res['chest_flag'] == 'low' else ''}"
+        f"{'**Chest warning:** the chest reached its high limit — overflow risk. ' if res['chest_flag'] == 'high' else ''}"
+    )
+
+    _mode_name = ("manual control" if mode_radio.value == "Manual" else controller_dropdown.value)
+    if mode_radio.value == "Manual":
+        _p1 = (f"Under manual control the water flow never changes on its own, so after the event at "
+               f"5 minutes the consistency simply moves to a new value and stays there — the steady-state "
+               f"error of {met['sse']:+.3f} percentage points is whatever your fixed valve position leaves behind.")
+    elif controller_dropdown.value == "Proportional only":
+        _p1 = (f"With proportional-only control, an offset is expected: the controller only reacts to the "
+               f"present error, so a permanent error of {met['sse']:+.3f} percentage points is needed to hold "
+               f"the extra water flow this run requires. The overshoot for this run was {met['overshoot_pct']:.1f}%.")
+    else:
+        _p1 = (f"With integral action in the controller, the steady-state error is driven toward zero — "
+               f"for this run it is {met['sse']:+.3f} percentage points — because the integral term keeps "
+               f"adjusting the water flow until the error disappears. The overshoot for this run was "
+               f"{met['overshoot_pct']:.1f}%.")
+    if met["settling"] is None:
+        _p2 = ("The consistency did not settle within 0.1 percentage points of the setpoint during this run. "
+               "That happens when a permanent offset remains, when the valve is saturated, or when the tuning "
+               "is so aggressive that the loop keeps oscillating.")
+    else:
+        _p2 = (f"The consistency settled {_settle_txt}. A fuller chest or a larger dead time would make this "
+               f"longer, because the controller must wait longer to see the result of each correction it makes.")
+    interpretation_md = (
+        "### Reading this result\n\n"
+        f"**Mode: {_mode_name}.** {_p1}\n\n"
+        f"{_p2}\n\n"
+        "Compare runs fairly: change one thing at a time. A useful sequence is the bad-bale scenario under "
+        "proportional-only control, then proportional plus integral control with the same gain — the only "
+        "difference you should see is the offset disappearing."
+    )
+    return fig1, fig2, fig3, interpretation_md, metrics_md
+
+
+@app.cell(hide_code=True)
+def _(q1, q2, q3, q4, q5, q6):
+    _answers = {"q1": "bias_up", "q2": "windup", "q3": "disturbance",
+                "q4": "deadtime", "q5": "small_volume", "q6": "deriv_noise"}
+    _given = {"q1": q1.value, "q2": q2.value, "q3": q3.value,
+              "q4": q4.value, "q5": q5.value, "q6": q6.value}
+    _explain = {
+        "q1": "A controller can only control what it measures. The fouled sensor reports stock that is thinner than the truth, so the controller cuts the water, and the real consistency climbs above the setpoint while the screen shows a perfect 3.0 percent. **Try it in the simulator:** there is no fouling control, but watch the grey measured line versus the teal true line whenever noise or dead time is large — the controller only ever sees the grey one.",
+        "q2": "A valve at 100 percent is saturated: it has nothing left to give. If the integral term keeps adding up the error during saturation, that stored-up action is released all at once when the disturbance passes, producing a large overshoot the other way — integral windup. The simulator uses anti-windup, which pauses the integral while the valve is saturated. **Try it in the simulator:** choose the bad-bale scenario, raise the incoming consistency, and look for the valve-saturated warning on the water-flow plot.",
+        "q3": "A disturbance is any change that enters the process from outside the loop: the controller did not cause it and cannot stop it happening. Feedback can only react after the disturbance has begun to change the measurement. Bale-to-bale variation is the classic recycled-mill disturbance. **Try it in the simulator:** the bad-bale and clean-batch scenarios are exactly this — a step disturbance in the incoming consistency at 5 minutes.",
+        "q4": "Dead time is time during which the controller is acting on old information. Doubling it means every correction is based on a staler measurement, so the controller over-corrects, then over-corrects back — oscillation. The standard fix is gentler tuning: smaller controller gain and slower integral action. **Try it in the simulator:** keep the tuning fixed and raise the dead-time slider from 0.5 to 2.0 minutes, and watch the response become more oscillatory.",
+        "q5": "The chest volume sits in the denominator of the consistency balance, so it sets how fast the consistency can change. A small volume means a fast process: the same valve movement now produces a much quicker, larger change, and tuning chosen for a slow, full chest overshoots and rings. **Try it in the simulator:** run the same bad-bale scenario with the starting chest volume at 3,000 litres and then at 1,200 litres, and compare the settling times.",
+        "q6": "Derivative action multiplies the rate of change of the measurement. Noise is nothing but very fast small changes, so the derivative term turns a slightly fuzzy measurement into huge, rapid valve commands — chattering that wears the valve and helps nothing. That is why real consistency loops are usually proportional plus integral, or use a heavily filtered derivative. **Try it in the simulator:** set the noise to 0.15, choose proportional plus integral plus derivative, and compare the water-flow plot with the same run under proportional plus integral alone.",
+    }
+    _score = sum(1 for _k in _answers if _given[_k] == _answers[_k])
+    _done = sum(1 for _v in _given.values() if _v is not None)
+    if _done == 0:
+        quiz_feedback = "Answer the questions above — feedback and your score will appear here as you go."
+    else:
+        _lines = [f"**Score so far: {_score} out of {_done} answered** ({_score} out of 6 in total)", ""]
+        for _qid, _qlabel in [("q1", "Question 1"), ("q2", "Question 2"), ("q3", "Question 3"),
+                              ("q4", "Question 4"), ("q5", "Question 5"), ("q6", "Question 6")]:
+            _g = _given[_qid]
+            if _g is None:
+                continue
+            _mark = "Correct." if _g == _answers[_qid] else "Not quite."
+            _lines.append(f"- **{_qlabel}: {_mark}** {_explain[_qid]}")
+        if _done == 6:
+            _lines.append("")
+            _lines.append(f"**Finished: {_score} out of 6.** Every one of these failures is a control problem wearing mill clothing — sensor, valve, disturbance, dead time, process change, and noise.")
+        quiz_feedback = "\n".join(_lines)
+    return (quiz_feedback,)
+
+
+@app.cell(hide_code=True)
+def _(
+    cin_slider, controller_dropdown, csp_slider, fig1, fig2, fig3, fs_slider,
+    interpretation_md, kc_slider, metrics_md, mo, mode_radio, q1, q2, q3, q4,
+    q5, q6, quiz_feedback, scenario_dropdown, sigma_slider, td_slider,
+    theta_slider, ti_slider, v0_slider, valve_slider,
+):
+    _steps = [
+        ("1", "Recycled paper receiving", "in bales, ~14% at the pulper", False),
+        ("2", "Hydrapulper", "tears bales apart, ~14%", False),
+        ("3", "High-density cleaning", "heavy rejects out", False),
+        ("4", "Pressure screening", "diluted to ~5–6%", False),
+        ("5", "Low-density cleaning", "fine dirt out", False),
+        ("6", "Thickener / washer", "back up to ~8%", False),
+        ("7", "Blending / stock chest", "level changes here", False),
+        ("8", "Dilution + consistency control", "CONTROLLED TO 3.0%", True),
+        ("9", "Machine chest + paper machine", "steady 3.0% feed", False),
+    ]
+    _boxes = ""
+    for _num, _name, _note, _hl in _steps:
+        _border = "#D97706" if _hl else "#0F766E"
+        _bg = "#FFFBEB" if _hl else "#F0FDF9"
+        _weight = "700" if _hl else "600"
+        _boxes += (
+            f"<div style='flex:1 1 118px;border:2.5px solid {_border};background:{_bg};"
+            f"border-radius:8px;padding:8px 6px;text-align:center'>"
+            f"<div style='color:#64748B;font-size:0.8em'>Step {_num}</div>"
+            f"<div style='color:#1B2A4A;font-weight:{_weight};font-size:0.92em'>{_name}</div>"
+            f"<div style='color:#64748B;font-size:0.8em'>{_note}</div></div>"
+            + ("<div style='align-self:center;color:#1B2A4A;font-size:1.2em'>&#8594;</div>" if _num != "9" else "")
+        )
+    flow_html = (
+        "<div style='border:1px solid #E2E8F0;border-radius:10px;padding:14px;background:white'>"
+        "<div style='background:#F1F5F9;border-radius:6px;padding:8px 12px;color:#115E59;"
+        "font-weight:700;margin-bottom:10px'>Consistency trajectory: about 14% at the pulper &#8594; "
+        "5–6% for screening &#8594; back up to about 8% after the thickener &#8594; "
+        "<span style='color:#D97706'>controlled to 3.0% at Step 8</span> &#8594; paper machine</div>"
+        f"<div style='display:flex;flex-wrap:wrap;gap:4px;align-items:stretch'>{_boxes}</div>"
+        "<div style='margin-top:10px;color:#1B2A4A'>Everything before Step 8 creates variability. "
+        "<strong>Step 8 is where control fights it.</strong> Amber marks the control loop only: "
+        "consistency sensor &#8594; controller &#8594; dilution-water valve.</div></div>"
+    )
+
+    header = mo.md(
+        """
+        <div style="background:#1B2A4A;padding:26px 28px;border-radius:10px;color:white">
+        <h1 style="color:white;margin:0;font-size:2.3em;font-weight:800;line-height:1.15">Pulp Consistency Control</h1>
+        <p style="color:#CBD5E1;margin:8px 0 0 0;font-size:1.15em">Process dynamics and feedback control in a recycled paper mill — explained from the beginning, with a simulator you can run yourself</p>
+        </div>
+
+        Recycled paper does not arrive at a paper machine ready to use. It arrives in bales,
+        is torn apart in water, cleaned, screened, thickened, stored, and finally diluted to
+        exactly the right thickness — its **consistency** — before it can become paper again.
+        This site follows that journey, builds a simple mathematical model of the most
+        important control loop in it, and then lets you operate that loop yourself: first by
+        hand, then with an automatic controller you tune.
+
+        **How to use this site.** Tab 1 teaches and simulates, in order — nothing in it needs
+        knowledge from later sections. Tab 2 is a short practice quiz about what goes wrong
+        in real mills. Tab 3 shows all of the code, side by side with the concepts and
+        formulas it implements.
+
+        **Contents of this tab:** 1. What is consistency? · 2. Process overview ·
+        3. Why control is needed · 4. The model · 5. Interactive simulator · 6. Results ·
+        7. Summary
+        """
+    )
+
+    primer1 = mo.md(
+        r"""
+        ## 1. What is consistency?
+
+        **Consistency is the percentage of solid fibre in a mixture of fibre and water, by weight.**
+        That mixture is called **stock** (or slurry). If a sample of stock weighs 100 units and
+        contains 14 units of dry fibre and 86 units of water, its consistency is 14 percent.
+
+        Consistency is the single most important property of stock on its way to a paper
+        machine, because it decides almost everything about the paper that comes out:
+
+        - **Too thick** — the stock is hard to pump, forms an uneven sheet, and can cause the
+          sheet to break on the machine.
+        - **Too thin** — the sheet is weak, fibre is wasted, and the machine must work harder
+          to remove all the extra water.
+
+        At the start of a recycled fibre line the stock is deliberately thick — about
+        **14 percent** in the pulper — because thick stock tears itself apart better. By the
+        time it reaches the paper machine it must be down to about **3.0 percent**: thin enough
+        to pump and to form an even sheet, thick enough not to waste water and fibre. Getting
+        from 14 percent down to a steady 3.0 percent, and *holding* it there while everything
+        upstream keeps changing, is the control problem this site is about. The 3.0 percent
+        figure is this mill's design target, used throughout the site for teaching.
+
+        > **Glossary — words used in this section**
+        > - **Consistency** — the percentage of fibre by weight in the stock.
+        > - **Stock / slurry** — the mixture of fibre and water flowing through the mill.
+        > - **Fibre** — the tiny strands of cellulose that paper is made from.
+        > - **Dilution** — adding water to stock in order to lower its consistency.
+        """
+    )
+
+    diagram_intro = mo.md(
+        """
+        ## 2. Process overview — the recycled fibre line
+
+        The diagram below shows the whole line from bales to paper machine. Read it left to
+        right. Step 8, highlighted with an amber border, is the dilution and consistency
+        control step — the one unit this site models and simulates. Under the diagram, each
+        step is explained in a few sentences: what it does, why the process cannot do without
+        it, and what goes wrong if it is skipped or misbehaves.
+        """
+    )
+
+    snippets = mo.md(
+        """
+        **1. Recycled paper receiving and conveyor**
+        Why it is needed: Old boxes, office paper, and newsprint arrive in bales containing
+        plastic, tape, and metal. Sorting here stops the worst contaminants before they can
+        damage equipment downstream.
+        If skipped: Damage and jams later — a problem no controller can fix.
+
+        **2. Hydrapulper — consistency is high here (about 14 percent)**
+        Why it is needed: A large tank with a powerful rotor tears the bales apart in water
+        into individual fibres. It works best thick, around 12–15 percent consistency, because
+        fibre-on-fibre friction helps pull the paper apart.
+        Key idea: Consistency means percentage of fibre by weight — 14 percent means 14 units
+        of fibre in every 100 units of slurry. Thick is good for pulping but impossible to
+        pump far or form into paper, so dilution from this point on is unavoidable.
+
+        **3. High-density cleaning**
+        Why it is needed: The thick stock is spun in a cyclone. Heavy material (staples, sand,
+        glass) is thrown outward and rejected; the fibre stays.
+        If skipped: Heavy debris wears pumps, plugs screens, and puts holes in the finished sheet.
+
+        **4. Pressure screening**
+        Why it is needed: Stock, now diluted to about 5–6 percent so it can flow through fine
+        slots, passes a slotted basket. Good fibres pass; large flakes, plastic, and un-pulped
+        bundles are rejected for re-processing.
+        If skipped: Lumps reach the paper machine — poor sheet formation and sheet breaks.
+
+        **5. Low-density (forward) cleaning**
+        Why it is needed: A second set of smaller cyclones at lower consistency removes fine
+        sand and dirt the screens missed. Recycled fibre is especially dirty, so mills need
+        both cleaning stages.
+        Control link: Cleaner rejects change the flow arriving downstream. Anything upstream
+        that changes what arrives at the chest is called a **disturbance** — the first control
+        word of this site, and the reason control is needed at all.
+
+        **6. Thickener / washer**
+        Why it is needed: A rotating drum removes water (with dissolved ink and ash), raising
+        consistency back up to about 8 percent. The mill can then store concentrated stock and
+        dilute it *deliberately* in the next step, instead of accepting whatever consistency
+        upstream happens to deliver.
+        Key idea: Consistency does not only go down. Thickening is what gives the controller
+        room to act.
+
+        **7. Blending / stock chest — the level changes here**
+        Why it is needed: A large agitated tank holding hours of stock. It smooths out the
+        variability between recycled bales and feeds the rest of the mill steadily.
+        Dynamics link: The agitator justifies the *perfect mixing* assumption — consistency is
+        the same everywhere in the chest. The chest volume is also why the process is slow:
+        the larger the volume in the chest, the slower consistency responds to any change in
+        water flow. When inflow and outflow differ, the level — and therefore the volume and
+        the response speed — changes.
+
+        **8. Dilution and consistency control — the highlighted step**
+        Why it is needed: Thick stock (about 8 percent) leaves the chest and dilution water is
+        added through a control valve to reach the target of 3.0 percent. A consistency sensor
+        in the pipe after the mixing point measures the result and reports it to the controller.
+        The loop, in plain words: *Measure the consistency, compare it with the 3.0 percent
+        setpoint — if it is too thick, open the water valve more; if too thin, close it — then
+        measure again.* This repeating cycle is feedback control, and it is the subject of the
+        rest of this site.
+        If uncontrolled: Every change in bale quality, cleaning, and thickening upstream
+        passes straight through to the paper machine.
+
+        **9. Machine chest and paper machine**
+        Why it is needed: Holds the finished 3.0 percent stock and feeds the paper machine
+        steadily, buffering it against short upsets.
+        If consistency is wrong here: Too thick gives a heavy, uneven sheet and sheet breaks.
+        Too thin gives a weak sheet, wastes fibre, and forces the machine to remove excess water.
+        """
+    )
+
+    primer2 = mo.md(
+        r"""
+        ## 3. Why control is needed — and what feedback control is
+
+        Imagine a bale of unusually thick recycled paper reaches the pulper. Everything
+        downstream of it is a little thicker than usual, including the stock arriving at
+        Step 8. If nobody adjusts anything, the paper machine receives stock above
+        3.0 percent and the sheet suffers. Somebody — or something — has to notice and add
+        more dilution water. That noticing-and-correcting, repeated continuously, is
+        **feedback control**:
+
+        1. A **sensor** measures the consistency of the mixed stock.
+        2. A **controller** compares the measurement with the desired value, the **setpoint**
+           (3.0 percent). The difference is the **error**.
+        3. The controller moves the **manipulated variable** — here, the dilution-water
+           flow, by opening or closing the water valve.
+        4. The changed water flow changes the consistency — and the sensor measures again.
+           The loop never stops.
+
+        A loop like this is called **closed loop**, because the measurement travels back
+        (feedback) to influence the action. Running the valve at a fixed position with no
+        measurement is **open loop** — simple, but blind to every disturbance. A
+        **disturbance** is any change the controller did not cause: a thicker bale, a change
+        in stock flow, a surge in demand from the paper machine.
+
+        > **Glossary — words used in this section**
+        > - **Setpoint** — the value you want: 3.0 percent consistency.
+        > - **Measured value** — what the sensor reports. The controller only ever sees this.
+        > - **Error** — setpoint minus measured value.
+        > - **Controlled variable** — the quantity being held at its setpoint: consistency.
+        > - **Manipulated variable** — the quantity the controller adjusts: dilution-water flow.
+        > - **Disturbance** — an outside change that pushes the controlled variable off target.
+        > - **Feedback** — using the measurement of the result to decide the next action.
+
+        **Manual first, then automatic.** In the simulator you will first *be* the controller:
+        manual mode gives you the valve and nothing else, and you will feel how long the
+        process takes to answer — that delay is the heart of process dynamics. Only then does
+        it make sense to hand the job to an automatic controller and tune it.
+        """
+    )
+
+    model_md = mo.md(
+        r"""
+        ## 4. The model
+
+        We model only the highlighted step: thick stock from the chest is diluted with water
+        and mixed, and the mixed consistency is controlled to the setpoint. The pulper's
+        14 percent and the cleaning stages are context from the diagram; the modelled unit is
+        fed at about 8 percent from the thickener and chest, and controlled to 3.0 percent.
+
+        ### Variables
+
+        | Symbol | Meaning | Units | Starting value |
+        |---|---|---|---|
+        | $C_{in}$ | Consistency of thick stock entering the dilution step | percent | 8.0 |
+        | $C$ | Consistency in, and leaving, the chest (perfect mixing) | percent | 3.0 (the setpoint) |
+        | $C_{meas}$ | Measured consistency — delayed and noisy | percent | — |
+        | $C_{sp}$ | Consistency setpoint | percent | 3.0 |
+        | $F_s$ | Thick-stock flow into the dilution step | litres per minute | 100 |
+        | $F_w$ | Dilution-water flow — the manipulated variable | litres per minute | 166.7 (worked out below) |
+        | $F_{out}$ | Flow out of the chest toward the machine chest | litres per minute | 266.7 |
+        | $V$ | Stock volume in the chest | litres | 2,000 |
+        | $\theta$ | Dead time — transport plus sensor delay | minutes | 0.5 |
+        | $\sigma$ | Measurement noise size (standard deviation) | percentage points | 0.03 |
+        | $e$ | Error — setpoint minus measured value | percentage points | — |
+
+        ### Assumptions
+
+        1. **Perfect mixing** in the chest: one consistency, $C$, everywhere, and the outlet
+           consistency equals the chest consistency.
+        2. Dilution water contains **no fibre** (0 percent consistency).
+        3. Density is constant, so balances can be written with volumetric flows.
+        4. The chest **level is free to change**: the volume changes whenever total inflow
+           differs from outflow. Outflow is a fixed downstream demand in this model.
+        5. The sensor measures the true consistency only after a **dead time** $\theta$, and
+           adds random **noise** of size $\sigma$. The controller sees only the measurement.
+        6. The valve is linear and fast compared with the chest: valve percentage maps
+           directly onto water flow between 0 and 350 litres per minute.
+        7. Temperature, fibre quality, and chemistry do not change during a run.
+
+        ### The steady state first — how much water does 3.0 percent need?
+
+        Water adds flow but no fibre, so at steady state the fibre entering in the thick
+        stock must equal the fibre leaving in the diluted stock:
+
+        $$C = \frac{F_s \, C_{in}}{F_s + F_w}$$
+
+        Solving for the water flow with $F_s = 100$ litres per minute, $C_{in} = 8$ percent,
+        and $C = 3.0$ percent:
+
+        $$F_w = F_s \, \frac{C_{in} - C}{C} = 100 \times \frac{8 - 3}{3} \approx 166.7 \text{ litres per minute}$$
+
+        Every simulation run starts exactly here, at steady state — until the event at
+        5 minutes disturbs it.
+
+        ### The dynamic equations — what happens away from steady state
+
+        In words first: *the level rises when more flows in than out, and the consistency
+        moves toward the consistency of what is flowing in, at a speed set by how much stock
+        is already in the chest.*
+
+        Total balance (the volume, and therefore the level):
+
+        $$\frac{dV}{dt} = F_s + F_w - F_{out}$$
+
+        Fibre balance (perfect mixing):
+
+        $$\frac{d(VC)}{dt} = F_s C_{in} - F_{out} C$$
+
+        Expanding the left-hand side and using the total balance gives the form the code
+        integrates, one small time step at a time:
+
+        $$\frac{dC}{dt} = \frac{F_s (C_{in} - C) - F_w C}{V}$$
+
+        Three lessons are hiding in that one equation:
+
+        - Water appears only as $-F_w C$: adding water cannot add fibre, it can only dilute
+          what is there. More water always means lower consistency — the process gain is
+          **negative**, so the controller must act in reverse: when the stock is too thick
+          (error negative), it must open the water valve *more*.
+        - $V$ is in the denominator: **a fuller chest responds more slowly.** Letting the
+          level change is not a detail — it changes the speed of the process itself.
+        - Set both derivatives to zero and you get back the steady-state dilution equation
+          above. The dynamic model and the steady-state model agree, as they must.
+
+        The measurement the controller actually receives:
+
+        $$C_{meas}(t) = C(t - \theta) + \text{noise}(\sigma)$$
+
+        ### The controller
+
+        The controller compares the measurement with the setpoint and computes the water
+        flow. Because the process gain is negative, it is clearest to write it acting on
+        $u = -e = C_{meas} - C_{sp}$, which is positive exactly when the stock is too thick
+        and more water is needed:
+
+        $$F_w = F_{w,bias} + K_c \left[ u + \frac{1}{T_i} \int u \, dt + T_d \frac{dC_{meas}}{dt} \right]$$
+
+        - **Proportional action** ($K_c u$) reacts to the present error. Alone, it leaves a
+          permanent offset, because a lasting change in water flow needs a lasting error to
+          hold it.
+        - **Integral action** (the $T_i$ term) keeps adjusting while any error remains, and
+          so removes the offset — but it can overshoot, and it must be paused while the valve
+          is saturated (**anti-windup**), or it stores up a large correction and releases it
+          all at once.
+        - **Derivative action** (the $T_d$ term) reacts to how fast the measurement is
+          moving. It acts on the measurement, not the error, so a setpoint step does not
+          cause a sudden kick — but it amplifies measurement noise, which the simulator
+          will demonstrate.
+        """
+    )
+
+    sim_intro = mo.md(
+        """
+        ## 5. Interactive simulator
+
+        Every run lasts 60 minutes of process time and starts at steady state at the
+        setpoint. At **5 minutes**, the event you choose below happens — a setpoint change,
+        a bad bale, a clean batch, or a demand surge from downstream.
+
+        **Start in Manual mode.** Move the valve yourself and watch how long you wait between
+        moving it and seeing the measured consistency respond. That wait — mixing in a large
+        chest plus dead time — is why this loop needs a properly tuned automatic controller.
+        Then switch to Automatic and compare proportional-only control with proportional plus
+        integral control on the bad-bale scenario: the difference is the steady-state error.
+
+        Sliders that do not apply to the selected mode are simply ignored: the valve slider
+        matters only in Manual mode, the tuning sliders only in Automatic mode, the integral
+        time only when integral action is selected, and the derivative time only when
+        derivative action is selected.
+        """
+    )
+
+    results_intro = mo.md(
+        """
+        ## 6. Results
+
+        Three plots share the same time axis. The first shows the consistency: the true value
+        (teal), what the sensor reports (thin grey — delayed and noisy, and the only thing
+        the controller ever sees), and the setpoint (amber dashed). The second shows the
+        dilution-water flow the controller commanded. The third shows the chest volume,
+        because a changing volume means a changing process speed. Under the plots, four
+        performance measures are computed live for the current run.
+        """
+    )
+
+    summary_md = mo.md(
+        """
+        ## 7. Summary — what you should now be able to explain
+
+        - **Consistency** is the percentage of fibre by weight in the stock. A recycled line
+          starts near 14 percent at the pulper because thick stock pulps well, and must finish
+          at a steady 3.0 percent because that is what the paper machine can turn into good paper.
+        - Every step before dilution control exists to remove something (contaminants, water,
+          variability). The dilution step at the stock chest is where **control** happens:
+          a sensor measures the mixed consistency, a controller compares it with the setpoint,
+          and a valve adjusts the dilution water. That is feedback.
+        - The process does not answer instantly. Mixing in a large chest makes it slow
+          (and a fuller chest makes it slower), dead time makes the controller act on old
+          information, and noise makes the measurement fuzzy. Those three facts — lag, dead
+          time, noise — are process dynamics.
+        - Proportional control alone leaves an offset. Integral action removes the offset but
+          can overshoot and can wind up when the valve saturates. Derivative action anticipates,
+          but amplifies noise. Choosing and tuning among them is the engineering judgement
+          the Practice tab tests — against failures that really happen in mills.
+
+        *Next: Tab 2 — Practice: What Can Go Wrong. Then Tab 3 — Code ↔ Concepts, where every
+        formula on this page is matched to the code that computes it.*
+        """
+    )
+
+    controls_block = mo.vstack(
+        [
+            mode_radio, valve_slider, controller_dropdown, scenario_dropdown,
+            csp_slider, kc_slider, ti_slider, td_slider, cin_slider, fs_slider,
+            theta_slider, sigma_slider, v0_slider,
+        ]
+    )
+
+    tab1 = mo.vstack(
+        [
+            header, primer1, diagram_intro, mo.Html(flow_html), snippets, primer2,
+            model_md, sim_intro, controls_block, results_intro, fig1, fig2, fig3,
+            mo.md(metrics_md), mo.md(interpretation_md), summary_md,
+        ]
+    )
+
+    practice_intro = mo.md(
+        """
+        <div style="background:#1B2A4A;padding:20px 24px;border-radius:10px;color:white">
+        <h1 style="color:white;margin:0;font-size:2em;font-weight:800">Practice — What Can Go Wrong in a Real Mill</h1>
+        <p style="color:#CBD5E1;margin:8px 0 0 0">Six short questions. Every one is a real mill failure, and every one is a control-systems problem underneath. Answers use full words, and feedback appears below the questions as you answer.</p>
+        </div>
+        """
+    )
+    tab2 = mo.vstack([practice_intro, q1, q2, q3, q4, q5, q6, mo.md(quiz_feedback)])
+
+    steady_code = (
+        "# Starting condition: steady state at the setpoint (Tab 1, section 4)\n"
+        "# C = Fs * Cin / (Fs + Fw)  =>  Fw = Fs * (Cin - Csp) / Csp\n"
+        "Fw_bias = Fs * (Cin_base - Csp) / Csp   # 100 * (8 - 3) / 3 = 166.7 L/min\n"
+        "Fout_base = Fs + Fw_bias               # outflow = total inflow at steady state"
+    )
+    balances_code = (
+        "# One integration step (Euler, dt = 0.05 min) — the two balances\n"
+        "dV = Fs + Fw - Fout_t                  # total balance: dV/dt\n"
+        "dC = (Fs * (Cin_t - C) - Fw * C) / V   # fibre balance: dC/dt, perfect mixing\n"
+        "V = V + dV * DT\n"
+        "C = C + dC * DT"
+    )
+    measure_code = (
+        "# Measurement model: Cmeas(t) = C(t - theta) + noise(sigma)\n"
+        "delay = int(round(theta / DT))         # dead time in time steps\n"
+        "hist.append(C)                         # history buffer of true consistency\n"
+        "delayed = hist[0]                      # the value from theta minutes ago\n"
+        "Cmeas = max(0.0, delayed + noise[i])   # what the controller actually sees"
+    )
+    controller_code = (
+        "# Controller acting on u = -e = Cmeas - Csp (positive = too thick)\n"
+        "u = Cmeas - Csp_t\n"
+        "Fw = (Fw_bias + Kc * u                      # proportional action\n"
+        "      + Kc / Ti * int_u                     # integral action (PI and PID)\n"
+        "      + Kc * Td * d_filt)                   # derivative on measurement (PID)\n"
+        "# Anti-windup: the integral step is only accepted when the valve is\n"
+        "# not saturated, or when u would bring it back out of saturation.\n"
+        "Fw = clip(Fw, 0.0, 350.0)                   # valve limits, litres per minute"
+    )
+    metrics_code = (
+        "# Performance measures (Tab 1, section 6)\n"
+        "iae = sum(abs(Csp - C)) * dt                # integral of absolute error\n"
+        "sse = mean(Csp[-200:] - C[-200:])           # steady-state error, final 10 min\n"
+        "# settling: last time the consistency is more than 0.1 points from the\n"
+        "# setpoint after the event; overshoot: how far past the setpoint it went"
+    )
+
+    concepts_md = mo.md(
+        """
+        <div style="background:#1B2A4A;padding:20px 24px;border-radius:10px;color:white">
+        <h1 style="color:white;margin:0;font-size:2em;font-weight:800">Code ↔ Concepts</h1>
+        <p style="color:#CBD5E1;margin:8px 0 0 0">Every formula on Tab 1, matched to the code that computes it. The excerpts below are the actual logic of the simulator on Tab 1, shortened only by removing plotting and user-interface lines.</p>
+        </div>
+
+        ## Mapping table — concept, formula, code block
+
+        | Concept (Tab 1 section) | Formula | Code block |
+        |---|---|---|
+        | Steady-state dilution (Section 4) | C = Fs × Cin / (Fs + Fw) | Block 1 — starting condition |
+        | Total balance (Section 4) | dV/dt = Fs + Fw − Fout | Block 2 — the balances |
+        | Fibre balance, perfect mixing (Section 4) | dC/dt = [Fs(Cin − C) − Fw × C] / V | Block 2 — the balances |
+        | Measurement with dead time and noise (Section 4) | Cmeas(t) = C(t − θ) + noise(σ) | Block 3 — measurement model |
+        | Error and reverse action (Sections 3–4) | e = Csp − Cmeas, controller acts on u = −e | Block 4 — the controller |
+        | Proportional + integral + derivative action (Section 4) | Fw = Fw,bias + Kc [ u + (1/Ti)∫u dt + Td dCmeas/dt ] | Block 4 — the controller |
+        | Valve saturation and anti-windup (Section 4) | Fw limited to 0–350 litres per minute; integral pauses while saturated | Block 4 — the controller |
+        | Performance measures (Section 6) | Overshoot, settling time, steady-state error, integral of absolute error | Block 5 — performance measures |
+
+        ### Block 1 — Starting condition
+        **Concept:** A run should start at steady state, so the only movement you see is caused by the event at 5 minutes.
+        **Formula:** C = Fs × Cin / (Fs + Fw), rearranged to give the water flow.
+        **Variables:** `Fw_bias` — the steady water flow (litres per minute); `Fs` — thick-stock flow; `Cin_base` — incoming consistency (percent); `Csp` — setpoint (percent).
+        **Try changing it:** In the simulator, set the incoming consistency to 6 percent and note the starting steady water flow printed under the results — it falls, because thinner incoming stock needs less dilution water.
+        """
+    )
+    concepts_md2 = mo.md(
+        """
+        ### Block 2 — The balances
+        **Concept:** The whole process model is two bookkeeping rules: track the volume, and track the fibre. Perfect mixing means one consistency value describes the whole chest.
+        **Formula:** dV/dt = Fs + Fw − Fout, and dC/dt = [Fs(Cin − C) − Fw × C] / V.
+        **Variables:** `V` — chest volume (litres); `C` — chest consistency (percent); `Fw` — water flow (litres per minute); `DT` — the 0.05-minute integration step.
+        **Try changing it:** In the simulator, run the downstream-demand scenario and watch the volume plot fall while the consistency barely moves at first — the volume balance and the consistency balance are related, but they are not the same balance.
+
+        ### Block 3 — Measurement model
+        **Concept:** The controller never sees the truth. It sees a delayed, noisy copy of it, stored in a history buffer whose length is the dead time.
+        **Formula:** Cmeas(t) = C(t − θ) + noise(σ).
+        **Variables:** `theta` — dead time (minutes); `sigma` — noise size (percentage points); `hist` — the buffer of past true values.
+        **Try changing it:** In the simulator, raise the dead time to 2.0 minutes with the tuning unchanged, and watch a well-behaved loop start to oscillate — the controller is steering by old news.
+
+        ### Block 4 — The controller
+        **Concept:** Three kinds of reaction — to the present error (proportional), to the accumulated error (integral), and to the rate of change of the measurement (derivative) — summed around the steady-state bias flow, then limited by the physical valve.
+        **Formula:** Fw = Fw,bias + Kc [ u + (1/Ti)∫u dt + Td dCmeas/dt ], with u = Cmeas − Csp.
+        **Variables:** `Kc` — controller gain (litres per minute per percentage point); `Ti` — integral time (minutes); `Td` — derivative time (minutes); `int_u` — the accumulated integral of u.
+        **Try changing it:** In the simulator, run the bad-bale scenario with proportional-only control and note the steady-state error, then switch to proportional plus integral without touching the gain — the offset disappears, and only the integral term changed.
+
+        ### Block 5 — Performance measures
+        **Concept:** A response is judged by numbers, not by eye: how far it overshot, how long it took to settle, what error remained, and how much total error accumulated.
+        **Formula:** Steady-state error is the mean of (setpoint − consistency) over the final 10 minutes; the integral of absolute error accumulates the absolute error at every step.
+        **Variables:** `iae` — integral of absolute error (percentage-point minutes); `sse` — steady-state error (percentage points).
+        **Try changing it:** In the simulator, double the controller gain on the bad-bale scenario and compare all four measures — faster settling usually arrives together with more overshoot, and the table makes the trade-off visible.
+        """
+    )
+
+    tab3 = mo.vstack(
+        [
+            concepts_md,
+            mo.ui.code_editor(value=steady_code, language="python", disabled=True),
+            mo.ui.code_editor(value=balances_code, language="python", disabled=True),
+            mo.ui.code_editor(value=measure_code, language="python", disabled=True),
+            mo.ui.code_editor(value=controller_code, language="python", disabled=True),
+            mo.ui.code_editor(value=metrics_code, language="python", disabled=True),
+            concepts_md2,
+        ]
+    )
+
+    tabs = mo.ui.tabs(
+        {
+            "Learn & Simulate": tab1,
+            "Practice: What Can Go Wrong": tab2,
+            "Code ↔ Concepts": tab3,
+        }
+    )
+    return (tabs,)
+
+
+@app.cell(hide_code=True)
+def _(tabs):
+    tabs
+    return
+
+
+if __name__ == "__main__":
+    app.run()
