@@ -1172,38 +1172,27 @@ def _(
 def _(mo):
     # Custom dark navigation replaces mo.ui.tabs: the tabs widget renders
     # in an isolated container whose light bar cannot be restyled from a
-    # notebook, while buttons follow the theme variables set above.
-    get_tab, set_tab = mo.state("Learn the Process")
-    return (get_tab, set_tab)
-
-
-@app.cell(hide_code=True)
-def _(get_tab, mo, set_tab):
-    _names = [
-        "Learn the Process",
-        "Dynamics & Control",
-        "Simulate",
-        "Practice: What Can Go Wrong",
-        "Code \u2194 Concepts",
-    ]
-    _active = get_tab()
-    nav = mo.hstack(
-        [
-            mo.ui.button(
-                label=_name,
-                kind="success" if _name == _active else "neutral",
-                on_change=lambda _value, _name=_name: set_tab(_name),
-            )
-            for _name in _names
+    # notebook. A single radio element is used for the navigation because
+    # it is created once (never goes stale) and its labels follow the
+    # page's light-on-dark text colours; button-based nav went stale and
+    # Marimo's neutral buttons render light regardless of theme variables.
+    nav_select = mo.ui.radio(
+        options=[
+            "Learn the Process",
+            "Dynamics & Control",
+            "Simulate",
+            "Practice: What Can Go Wrong",
+            "Code \u2194 Concepts",
         ],
-        gap=0.5,
-        wrap=True,
+        value="Learn the Process",
+        inline=True,
+        label="Go to:",
     )
-    return (nav,)
+    return (nav_select,)
 
 
 @app.cell(hide_code=True)
-def _(get_tab, mo, nav, tab_dyn, tab_process, tab_sim, tab2, tab3):
+def _(mo, nav_select, tab_dyn, tab_process, tab_sim, tab2, tab3):
     _contents = {
         "Learn the Process": tab_process,
         "Dynamics & Control": tab_dyn,
@@ -1213,12 +1202,12 @@ def _(get_tab, mo, nav, tab_dyn, tab_process, tab_sim, tab2, tab3):
     }
     mo.vstack(
         [
-            nav,
+            nav_select,
             mo.Html(
                 "<div style='height:3px;background:linear-gradient(90deg,#22C55E,#2DD4BF);"
                 "border-radius:2px;margin:4px 0 14px'></div>"
             ),
-            _contents[get_tab()],
+            _contents[nav_select.value],
         ]
     )
     return
