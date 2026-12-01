@@ -14,11 +14,12 @@ def _():
     import matplotlib.pyplot as plt
 
     # Dark theme palette: charcoal-navy surfaces, emerald green = process,
-    # turquoise/cyan = control loop, muted red = faults only:
+    # cyan = control loop / valve, warm amber = setpoint / target,
+    # muted red = faults only:
     NAVY = "#E2E8F0"
     SLATE = "#94A3B8"
     TEAL = "#22C55E"
-    AMBER = "#2DD4BF"
+    AMBER = "#F59E0B"
     BLUE = "#22D3EE"
     RED = "#F87171"
     GREY = "#9CA3AF"
@@ -231,7 +232,9 @@ def _(np):
                 overshoot = max(0.0, (Csp_final - post.min()) / abs(step) * 100.0)
         else:
             peak_dev = float(np.max(np.abs(post - Csp_final))) if len(post) else 0.0
-            if peak_dev < 1e-9:
+            if peak_dev < 0.02:
+                # Guard: with no setpoint step, a sub-0.02-point wiggle is
+                # noise/ripple, not a real crossing of the setpoint.
                 overshoot = 0.0
             else:
                 direction = np.sign(post[np.argmax(np.abs(post - Csp_final))] - Csp_final)
@@ -245,13 +248,34 @@ def _(np):
 
 @app.cell(hide_code=True)
 def _(mo):
+    # State for the seven simulator controls the preset buttons set.
+    # These live in their own cells so that pressing a preset re-creates
+    # only those seven widgets and never resets the quiz, the step
+    # selector, or the other sliders.
+    get_mode, set_mode = mo.state("Automatic")
+    get_ctrl, set_ctrl = mo.state("Proportional + Integral")
+    get_scen, set_scen = mo.state("Bad bale: incoming consistency 8% to 10% at 5 min")
+    get_kc, set_kc = mo.state(120)
+    get_ti, set_ti = mo.state(4.0)
+    get_td, set_td = mo.state(0.3)
+    get_theta, set_theta = mo.state(0.5)
+    return (
+        get_ctrl, get_kc, get_mode, get_scen, get_td, get_theta, get_ti,
+        set_ctrl, set_kc, set_mode, set_scen, set_td, set_theta, set_ti,
+    )
+
+
+@app.cell(hide_code=True)
+def _(
+    get_ctrl, get_kc, get_mode, get_scen, get_td, get_theta, get_ti, mo,
+    set_ctrl, set_kc, set_mode, set_scen, set_td, set_theta, set_ti,
+):
     mode_radio = mo.ui.radio(
         options=["Manual", "Automatic"],
-        value="Automatic",
+        value=get_mode(),
+        on_change=set_mode,
         label="Control mode (Manual: you move the valve; Automatic: the controller does)",
     )
-    valve_slider = mo.ui.slider(0, 100, step=1, value=48,
-                                label="Water valve opening (%) — Manual mode only")
     # Radio, not dropdown: Marimo's dropdown renders white with
     # near-white text under the dark theme variables (unreadable), while
     # radio labels follow the page text colours. Variable name kept so
@@ -260,7 +284,8 @@ def _(mo):
         options=["Proportional only",
                  "Proportional + Integral",
                  "Proportional + Integral + Derivative"],
-        value="Proportional + Integral",
+        value=get_ctrl(),
+        on_change=set_ctrl,
         label="Controller type — Automatic mode only",
     )
     scenario_dropdown = mo.ui.radio(
@@ -269,23 +294,78 @@ def _(mo):
                  "Bad bale: incoming consistency 8% to 10% at 5 min",
                  "Clean batch: incoming consistency 8% to 6.5% at 5 min",
                  "Downstream demand +15% at 5 min"],
-        value="Bad bale: incoming consistency 8% to 10% at 5 min",
+        value=get_scen(),
+        on_change=set_scen,
         label="Event at 5 minutes",
     )
+    kc_slider = mo.ui.slider(10, 400, step=5, value=get_kc(), on_change=set_kc,
+                             label="Controller gain Kc (litres/min per % point)")
+    ti_slider = mo.ui.slider(0.5, 20.0, step=0.5, value=get_ti(), on_change=set_ti,
+                             label="Integral time Ti (minutes)")
+    td_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=get_td(), on_change=set_td,
+                             label="Derivative time Td (minutes)")
+    theta_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=get_theta(), on_change=set_theta,
+                                label="Dead time theta (minutes)")
+    return (
+        controller_dropdown, kc_slider, mode_radio, scenario_dropdown,
+        td_slider, theta_slider, ti_slider,
+    )
+
+
+@app.cell(hide_code=True)
+def _(mo, set_ctrl, set_kc, set_mode, set_scen, set_theta, set_ti):
+    _bad_bale = "Bad bale: incoming consistency 8% to 10% at 5 min"
+
+    def _preset_p_only(_value):
+        set_mode("Automatic")
+        set_ctrl("Proportional only")
+        set_kc(120)
+        set_theta(0.5)
+        set_scen(_bad_bale)
+
+    def _preset_pi(_value):
+        set_mode("Automatic")
+        set_ctrl("Proportional + Integral")
+        set_kc(120)
+        set_ti(4.0)
+        set_theta(0.5)
+        set_scen(_bad_bale)
+
+    def _preset_aggressive(_value):
+        set_mode("Automatic")
+        set_ctrl("Proportional + Integral")
+        set_kc(300)
+        set_ti(1.5)
+        set_theta(2.0)
+        set_scen(_bad_bale)
+
+    preset_box = mo.vstack(
+        [
+            mo.ui.button(label="Preset: P-only (offset demo)", kind="neutral",
+                         on_change=_preset_p_only),
+            mo.ui.button(label="Preset: Well-tuned PI", kind="neutral",
+                         on_change=_preset_pi),
+            mo.ui.button(label="Preset: Aggressive PI + high dead time (oscillation)",
+                         kind="neutral", on_change=_preset_aggressive),
+            mo.Html(
+                "<div style='color:#94A3B8;font-size:0.88em'>Presets set the mode, "
+                "controller, tuning, dead time, and event in one click.</div>"
+            ),
+        ]
+    )
+    return (preset_box,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    valve_slider = mo.ui.slider(0, 100, step=1, value=48,
+                                label="Water valve opening (%) — Manual mode only")
     csp_slider = mo.ui.slider(2.5, 3.5, step=0.1, value=3.0,
                               label="Consistency setpoint (%)")
-    kc_slider = mo.ui.slider(10, 400, step=5, value=120,
-                             label="Controller gain Kc (litres/min per % point)")
-    ti_slider = mo.ui.slider(0.5, 20.0, step=0.5, value=4.0,
-                             label="Integral time Ti (minutes)")
-    td_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=0.3,
-                             label="Derivative time Td (minutes)")
     cin_slider = mo.ui.slider(6.0, 10.0, step=0.5, value=8.0,
                               label="Incoming consistency before the event (%)")
     fs_slider = mo.ui.slider(80, 120, step=5, value=100,
                              label="Thick-stock flow (litres/min)")
-    theta_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=0.5,
-                                label="Dead time theta (minutes)")
     sigma_slider = mo.ui.slider(0.0, 0.15, step=0.01, value=0.03,
                                 label="Measurement noise sigma (% points)")
     v0_slider = mo.ui.slider(1200, 3000, step=100, value=2000,
@@ -361,9 +441,9 @@ def _(mo):
         label="Question 6. An engineer adds strong derivative action to a consistency loop whose measurement is noisy. The water valve begins moving rapidly back and forth. Why does this happen, and what do mills usually do instead?",
     )
     return (
-        cin_slider, controller_dropdown, csp_slider, fs_slider, kc_slider,
-        mode_radio, q1, q2, q3, q4, q5, q6, scenario_dropdown, sigma_slider, step_radio,
-        td_slider, theta_slider, ti_slider, v0_slider, valve_slider,
+        cin_slider, csp_slider, fs_slider,
+        q1, q2, q3, q4, q5, q6, sigma_slider, step_radio,
+        v0_slider, valve_slider,
     )
 
 
@@ -413,8 +493,11 @@ def _(
     ax2.axhline(0, color=SLATE, lw=0.8)
     ax2.axvline(5.0, color=SLATE, lw=0.9, ls=":")
     if res["saturated"]:
+        # Badge sits near the limit the valve actually hit (top if it
+        # saturated open, bottom if it saturated shut).
+        _sat_y = 330 if float(np.max(Fw)) >= 349.0 else 15
         ax2.annotate("Valve saturated — fully open or fully closed",
-                     xy=(30, 345), fontsize=9, color=RED, weight="bold")
+                     xy=(30, _sat_y), fontsize=9, color=RED, weight="bold")
     ax2.set_xlabel("Time (minutes)")
     ax2.set_ylabel("Water flow (litres per minute)")
     ax2.set_title("Dilution-water flow — the manipulated variable", color=NAVY, weight="bold", fontsize=11)
@@ -435,11 +518,13 @@ def _(
 
     _settle_txt = ("did not settle within the 60-minute run" if met["settling"] is None
                    else f"{met['settling']:.1f} minutes after the 5-minute event")
+    _os_name = ("Overshoot" if abs(float(Csp_s[-1]) - float(Csp_s[0])) > 1e-9
+                else "Overshoot past setpoint")
     metrics_md = (
         "## Results for this run\n\n"
         "| Measure | Plain meaning | Value for this run |\n"
         "|---|---|---|\n"
-        f"| Overshoot | How far past the setpoint the consistency went, compared with the size of the change | {met['overshoot_pct']:.1f}% |\n"
+        f"| {_os_name} | How far past the setpoint the consistency went, compared with the size of the change | {met['overshoot_pct']:.1f}% |\n"
         f"| Settling time | How long until the consistency gets within 0.1 percentage points of the setpoint and stays there | {_settle_txt} |\n"
         f"| Steady-state error | The gap that remains between the consistency and the setpoint once everything has calmed down (average over the final 10 minutes) | {met['sse']:+.3f} percentage points |\n"
         f"| Integral of absolute error (advanced) | One number for the total time spent away from the setpoint — lower is better | {met['iae']:.2f} percentage-point minutes |\n\n"
@@ -497,29 +582,43 @@ def _(q1, q2, q3, q4, q5, q6):
     }
     _score = sum(1 for _k in _answers if _given[_k] == _answers[_k])
     _done = sum(1 for _v in _given.values() if _v is not None)
+    # Per-question feedback banners, shown directly under each question.
+    q_fb = {}
+    for _qid in _answers:
+        _g = _given[_qid]
+        if _g is None:
+            q_fb[_qid] = ""
+        else:
+            _ok = _g == _answers[_qid]
+            _bg = "#052E16" if _ok else "#2A0E0E"
+            _bd = "#22C55E" if _ok else "#F87171"
+            _mark = "Correct." if _ok else "Not quite."
+            q_fb[_qid] = (
+                f"<div style='background:{_bg};border:1px solid {_bd};border-radius:8px;"
+                f"padding:10px 14px;color:#E2E8F0;margin:4px 0 20px'>"
+                f"<span style='color:#F8FAFC;font-weight:700'>{_mark}</span> {_explain[_qid]}</div>"
+            )
     if _done == 0:
-        quiz_feedback = "Answer the questions above — feedback and your score will appear here as you go."
+        quiz_score = ""
     else:
-        _lines = [f"<span style='color:#F8FAFC;font-weight:700'>Score so far: {_score} out of {_done} answered</span> ({_score} out of 6 in total)", ""]
-        for _qid, _qlabel in [("q1", "Question 1"), ("q2", "Question 2"), ("q3", "Question 3"),
-                              ("q4", "Question 4"), ("q5", "Question 5"), ("q6", "Question 6")]:
-            _g = _given[_qid]
-            if _g is None:
-                continue
-            _mark = "Correct." if _g == _answers[_qid] else "Not quite."
-            _lines.append(f"- <span style='color:#F8FAFC;font-weight:700'>{_qlabel}: {_mark}</span> {_explain[_qid]}")
+        quiz_score = (
+            f"<span style='color:#F8FAFC;font-weight:700'>Score so far: {_score} out of "
+            f"{_done} answered</span> ({_score} out of 6 in total)"
+        )
         if _done == 6:
-            _lines.append("")
-            _lines.append(f"<span style='color:#F8FAFC;font-weight:700'>Finished: {_score} out of 6.</span> Every one of these failures is a control problem wearing mill clothing — sensor, valve, disturbance, dead time, process change, and noise.")
-        quiz_feedback = "\n".join(_lines)
-    return (quiz_feedback,)
+            quiz_score += (
+                f"\n\n<span style='color:#F8FAFC;font-weight:700'>Finished: {_score} out of 6.</span> "
+                "Every one of these failures is a control problem wearing mill clothing — "
+                "sensor, valve, disturbance, dead time, process change, and noise."
+            )
+    return (q_fb, quiz_score)
 
 
 @app.cell(hide_code=True)
 def _(
     cin_slider, controller_dropdown, csp_slider, fig1, fig2, fig3, fs_slider,
-    interpretation_md, kc_slider, metrics_md, mo, mode_radio, q1, q2, q3, q4,
-    q5, q6, quiz_feedback, scenario_dropdown, sigma_slider, step_radio, td_slider,
+    interpretation_md, kc_slider, metrics_md, mo, mode_radio, preset_box, q1, q2, q3, q4,
+    q5, q6, q_fb, quiz_score, scenario_dropdown, sigma_slider, step_radio, td_slider,
     theta_slider, ti_slider, v0_slider, valve_slider,
 ):
     _sel = step_radio.value or "8"
@@ -546,7 +645,7 @@ def _(
          "A large agitated tank holding hours of stock. It smooths out the variability between recycled bales and feeds the rest of the mill steadily.",
          "Dynamics link", "The agitator justifies the perfect mixing assumption \u2014 consistency is the same everywhere in the chest. The chest volume is also why the process is slow: the larger the volume, the slower consistency responds to any change in water flow. When inflow and outflow differ, the level \u2014 and therefore the volume and the response speed \u2014 changes."),
         ("8", "Dilution + consistency control", "CONTROLLED TO 3.0%", "3.0% (controlled)",
-         "Thick stock (about 8 percent) leaves the chest and dilution water is added through a control valve to reach the target of 3.0 percent. A consistency sensor in the pipe after the mixing point measures the result and reports it to the controller.",
+         "Thick stock (about 8 percent) leaves the chest and dilution water is added through a control valve to reach the target of 3.0 percent. A consistency sensor in the pipe after the mixing point measures the result and reports it to the controller. In a real mill the water is usually added at the suction of the stock pump, whose impeller does the mixing, and the transmitter sits a few metres down the discharge pipe \u2014 so most of the dead time is the stock travelling down that pipe, not the chest.",
          "The loop, in plain words", "Measure the consistency, compare it with the 3.0 percent setpoint \u2014 if it is too thick, open the water valve more; if too thin, close it \u2014 then measure again. This repeating cycle is feedback control, and it is the subject of the rest of this site. If uncontrolled, every change in bale quality, cleaning, and thickening upstream passes straight through to the paper machine."),
         ("9", "Machine chest + paper machine", "steady 3.0% feed", "3.0%",
          "Holds the finished 3.0 percent stock and feeds the paper machine steadily, buffering it against short upsets.",
@@ -556,9 +655,9 @@ def _(
     for _key, _name, _note, _cons, _why, _elabel, _extra in _steps:
         _is_sel = _key == _sel
         _is_ctrl = _key == "8"
-        _border = "#2DD4BF" if (_is_sel or _is_ctrl) else "#10B981"
+        _border = "#2DD4BF" if _is_sel else ("#F59E0B" if _is_ctrl else "#10B981")
         _bw = "4px" if _is_sel else ("2.5px" if _is_ctrl else "2px")
-        _bg = "#134E4A" if _is_sel else ("#0E2A30" if _is_ctrl else "#0B2420")
+        _bg = "#134E4A" if _is_sel else ("#241A06" if _is_ctrl else "#0B2420")
         _shadow = "box-shadow:0 4px 14px rgba(45,212,191,0.45);transform:scale(1.05);" if _is_sel else ""
         _boxes += (
             f"<div style='flex:1 1 118px;border:{_bw} solid {_border};background:{_bg};"
@@ -573,11 +672,11 @@ def _(
         "<div style='background:#1E293B;border-radius:6px;padding:8px 12px;color:#34D399;"
         "font-weight:700;margin-bottom:10px'>Consistency trajectory: about 14% at the pulper &#8594; "
         "5\u20136% for screening &#8594; back up to about 8% after the thickener &#8594; "
-        "<span style='color:#2DD4BF'>controlled to 3.0% at Step 8</span> &#8594; paper machine</div>"
+        "<span style='color:#F59E0B'>controlled to 3.0% at Step 8</span> &#8594; paper machine</div>"
         f"<div style='display:flex;flex-wrap:wrap;gap:4px;align-items:stretch'>{_boxes}</div>"
         "<div style='margin-top:10px;color:#94A3B8;font-size:0.92em'>The step you selected above is "
         "highlighted in turquoise on the diagram, and explained in the panel directly below. "
-        "Step 8 always carries a turquoise border because it is the control step.</div></div>"
+        "Step 8 always carries an amber border because it is the step that holds the target.</div></div>"
     )
     _sel_step = next(_s for _s in _steps if _s[0] == _sel)
     detail_html = (
@@ -632,7 +731,7 @@ def _(
     for _big, _lab, _col in [
         ("14%", "consistency at the pulper", "#22C55E"),
         ("8%", "thick stock from the thickener", "#22C55E"),
-        ("3.0%", "controlled target to the paper machine", "#2DD4BF"),
+        ("3.0%", "controlled target to the paper machine", "#F59E0B"),
     ]:
         _stat_cards += (
             f"<div style='background:#1E293B;border-radius:10px;padding:14px 18px;flex:1 1 180px'>"
@@ -884,11 +983,7 @@ def _(
         chest plus dead time — is why this loop needs a properly tuned automatic controller.
         Then switch to Automatic and compare proportional-only control with proportional plus
         integral control on the bad-bale scenario: the difference is the steady-state error.
-
-        Sliders that do not apply to the selected mode are simply ignored: the valve slider
-        matters only in Manual mode, the tuning sliders only in Automatic mode, the integral
-        time only when integral action is selected, and the derivative time only when
-        derivative action is selected.
+        The sidebar only shows the controls that apply to the mode you are in.
         """
     )
 
@@ -897,7 +992,7 @@ def _(
 
         Three plots share the same time axis. The first shows the consistency: the true value
         (green), what the sensor reports (thin grey — delayed and noisy, and the only thing
-        the controller ever sees), and the setpoint (turquoise dashed). The second shows the
+        the controller ever sees), and the setpoint (amber dashed). The second shows the
         dilution-water flow the controller commanded. The third shows the chest volume,
         because a changing volume means a changing process speed. Under the plots, four
         performance measures are computed live for the current run.
@@ -936,23 +1031,37 @@ def _(
             f"margin:14px 0 2px'>{text}</div>"
         )
 
-    sidebar = mo.vstack(
-        [
-            mo.Html(
-                "<div style='color:#E2E8F0;font-weight:800;font-size:1.15em'>Controls</div>"
-                "<div style='color:#94A3B8;font-size:0.92em'>Move a slider and watch the "
-                "plots beside it change.</div>"
-            ),
-            _group_heading("Mode"),
-            mode_radio, valve_slider,
+    # Conditional controls: only the controls that apply to the current
+    # mode and controller type are shown (Gemini critique, Nov 30).
+    _side_items = [
+        mo.Html(
+            "<div style='color:#E2E8F0;font-weight:800;font-size:1.15em'>Controls</div>"
+            "<div style='color:#94A3B8;font-size:0.92em'>Move a slider and watch the "
+            "plots beside it change.</div>"
+        ),
+        _group_heading("Presets"),
+        preset_box,
+        _group_heading("Mode"),
+        mode_radio, csp_slider,
+    ]
+    if mode_radio.value == "Manual":
+        _side_items.append(valve_slider)
+    else:
+        _side_items += [
             _group_heading("Controller tuning"),
-            controller_dropdown, csp_slider, kc_slider, ti_slider, td_slider,
-            _group_heading("Disturbance"),
-            scenario_dropdown, cin_slider, fs_slider,
-            _group_heading("Process"),
-            theta_slider, sigma_slider, v0_slider,
+            controller_dropdown, kc_slider,
         ]
-    )
+        if controller_dropdown.value != "Proportional only":
+            _side_items.append(ti_slider)
+        if controller_dropdown.value == "Proportional + Integral + Derivative":
+            _side_items.append(td_slider)
+    _side_items += [
+        _group_heading("Disturbance"),
+        scenario_dropdown, cin_slider, fs_slider,
+        _group_heading("Process"),
+        theta_slider, sigma_slider, v0_slider,
+    ]
+    sidebar = mo.vstack(_side_items)
 
     def _banner(num, title, sub=""):
         return mo.Html(
@@ -1024,6 +1133,65 @@ def _(
         ]
     )
 
+    pid_md = mo.md(
+        """
+        ### The Step 8 loop, drawn as a piping and instrumentation diagram
+
+        The same loop the simulator runs, drawn the way a mill engineer would sketch it.
+        Follow the dashed turquoise line: the transmitter (CT) reports the consistency to
+        the controller (CIC), and the controller moves the water valve (FCV). The gap
+        between the chest and the transmitter is the dead time \u03b8 \u2014 stock travelling
+        down the pipe \u2014 and the chest volume V is what makes the response slow.
+        """
+    )
+    pid_html = (
+        "<div style='border:1px solid #334155;border-radius:10px;background:#0F172A;padding:10px'>"
+        "<svg viewBox='0 0 760 300' width='100%' font-family='sans-serif'>"
+        # thick stock in
+        "<text x='8' y='140' fill='#E2E8F0' font-size='13' font-weight='700'>Thick stock</text>"
+        "<text x='8' y='160' fill='#94A3B8' font-size='12'>Fs, Cin \u2248 8%</text>"
+        "<line x1='105' y1='150' x2='245' y2='150' stroke='#22C55E' stroke-width='3'/>"
+        "<polygon points='245,150 233,144 233,156' fill='#22C55E'/>"
+        # chest
+        "<rect x='250' y='90' width='180' height='120' rx='10' fill='#0B2420' stroke='#22C55E' stroke-width='2'/>"
+        "<text x='340' y='122' fill='#F8FAFC' font-size='14' font-weight='700' text-anchor='middle'>Stock chest</text>"
+        "<text x='340' y='148' fill='#E2E8F0' font-size='12' text-anchor='middle'>V \u2014 volume (litres)</text>"
+        "<text x='340' y='170' fill='#E2E8F0' font-size='12' text-anchor='middle'>C \u2014 consistency</text>"
+        "<text x='340' y='192' fill='#94A3B8' font-size='11' text-anchor='middle'>perfectly mixed</text>"
+        # agitator
+        "<line x1='290' y1='90' x2='290' y2='58' stroke='#94A3B8' stroke-width='2'/>"
+        "<rect x='276' y='42' width='28' height='16' rx='3' fill='#1E293B' stroke='#94A3B8'/>"
+        "<text x='290' y='34' fill='#94A3B8' font-size='11' text-anchor='middle'>agitator</text>"
+        # dilution water + valve
+        "<text x='400' y='20' fill='#22D3EE' font-size='13' font-weight='700' text-anchor='middle'>Dilution water, Fw</text>"
+        "<line x1='400' y1='26' x2='400' y2='88' stroke='#22D3EE' stroke-width='3'/>"
+        "<polygon points='388,48 412,48 400,60' fill='#0F172A' stroke='#22D3EE' stroke-width='2'/>"
+        "<polygon points='388,72 412,72 400,60' fill='#0F172A' stroke='#22D3EE' stroke-width='2'/>"
+        "<text x='420' y='64' fill='#22D3EE' font-size='12' font-weight='700'>FCV</text>"
+        # outlet to machine chest
+        "<line x1='430' y1='170' x2='742' y2='170' stroke='#22C55E' stroke-width='3'/>"
+        "<polygon points='742,170 730,164 730,176' fill='#22C55E'/>"
+        "<text x='660' y='158' fill='#E2E8F0' font-size='12' text-anchor='middle'>to machine chest \u2014 3.0%</text>"
+        # dead time bracket
+        "<line x1='452' y1='188' x2='580' y2='188' stroke='#F59E0B' stroke-width='1.5' stroke-dasharray='5 4'/>"
+        "<text x='516' y='208' fill='#F59E0B' font-size='12' text-anchor='middle'>\u03b8 \u2014 dead time (pipe travel)</text>"
+        # CT on the outlet line
+        "<circle cx='600' cy='170' r='17' fill='#1E293B' stroke='#22D3EE' stroke-width='2'/>"
+        "<text x='600' y='175' fill='#F8FAFC' font-size='12' font-weight='700' text-anchor='middle'>CT</text>"
+        "<text x='600' y='228' fill='#94A3B8' font-size='11' text-anchor='middle'>consistency transmitter</text>"
+        # CIC controller
+        "<circle cx='600' cy='58' r='21' fill='#1E293B' stroke='#22D3EE' stroke-width='2'/>"
+        "<text x='600' y='63' fill='#F8FAFC' font-size='12' font-weight='700' text-anchor='middle'>CIC</text>"
+        "<text x='600' y='16' fill='#94A3B8' font-size='11' text-anchor='middle'>controller</text>"
+        "<text x='640' y='52' fill='#F59E0B' font-size='12' font-weight='700'>setpoint 3.0%</text>"
+        # feedback dashed lines
+        "<line x1='600' y1='153' x2='600' y2='82' stroke='#22D3EE' stroke-width='2' stroke-dasharray='6 4'/>"
+        "<line x1='579' y1='58' x2='404' y2='58' stroke='#22D3EE' stroke-width='2' stroke-dasharray='6 4'/>"
+        "<text x='492' y='50' fill='#22D3EE' font-size='11' text-anchor='middle'>signal to valve</text>"
+        "<text x='612' y='120' fill='#22D3EE' font-size='11'>measured C</text>"
+        "</svg></div>"
+    )
+
     tab_dyn = mo.vstack(
         [
             dyn_banner,
@@ -1031,6 +1199,7 @@ def _(
             mo.hstack([primer2, glossary2_box], widths=[2, 1]),
             _banner("4", "The model", "Two balances, one measurement, one controller"),
             model_md,
+            pid_md, mo.Html(pid_html),
             learn_callout,
         ]
     )
@@ -1058,11 +1227,25 @@ def _(
         """
         <div style="background:#111E33;padding:20px 24px;border-radius:10px;color:white">
         <h1 style="color:white;margin:0;font-size:2em;font-weight:800">Practice — What Can Go Wrong in a Real Mill</h1>
-        <p style="color:#CBD5E1;margin:8px 0 0 0">Six short questions. Every one is a real mill failure, and every one is a control-systems problem underneath. Answers use full words, and feedback appears below the questions as you answer.</p>
+        <p style="color:#CBD5E1;margin:8px 0 0 0">Six short questions. Every one is a real mill failure, and every one is a control-systems problem underneath. Answers use full words, and feedback appears directly under each question as you answer it.</p>
         </div>
         """
     )
-    tab2 = mo.vstack([practice_intro, q1, q2, q3, q4, q5, q6, mo.md(quiz_feedback)])
+    def _q_block(_q, _qid):
+        if q_fb[_qid]:
+            return mo.vstack([_q, mo.Html(q_fb[_qid])])
+        return _q
+
+    _tab2_items = [practice_intro]
+    if quiz_score:
+        _tab2_items.append(mo.md(quiz_score))
+    _tab2_items += [
+        _q_block(q1, "q1"), _q_block(q2, "q2"), _q_block(q3, "q3"),
+        _q_block(q4, "q4"), _q_block(q5, "q5"), _q_block(q6, "q6"),
+    ]
+    if quiz_score:
+        _tab2_items.append(mo.md(quiz_score))
+    tab2 = mo.vstack(_tab2_items)
 
     steady_code = (
         "# Starting condition: steady state at the setpoint (Dynamics & Control tab, section 4)\n"
@@ -1129,7 +1312,7 @@ def _(
         <span style='color:#F8FAFC;font-weight:700'>Try changing it:</span> In the simulator, set the incoming consistency to 6 percent and note the starting steady water flow printed under the results — it falls, because thinner incoming stock needs less dilution water.
         """
     )
-    concepts_md2 = mo.md(
+    concepts_b2 = mo.md(
         """
         ### Block 2 — The balances
         <span style='color:#F8FAFC;font-weight:700'>Concept:</span> The whole process model is two bookkeeping rules: track the volume, and track the fibre. Perfect mixing means one consistency value describes the whole chest.
@@ -1137,18 +1320,30 @@ def _(
         <span style='color:#F8FAFC;font-weight:700'>Variables:</span> `V` — chest volume (litres); `C` — chest consistency (percent); `Fw` — water flow (litres per minute); `DT` — the 0.05-minute integration step.
         <span style='color:#F8FAFC;font-weight:700'>Try changing it:</span> In the simulator, run the downstream-demand scenario and watch the volume plot fall while the consistency barely moves at first — the volume balance and the consistency balance are related, but they are not the same balance.
 
+        """
+    )
+    concepts_b3 = mo.md(
+        """
         ### Block 3 — Measurement model
         <span style='color:#F8FAFC;font-weight:700'>Concept:</span> The controller never sees the truth. It sees a delayed, noisy copy of it, stored in a history buffer whose length is the dead time.
         <span style='color:#F8FAFC;font-weight:700'>Formula:</span> Cmeas(t) = C(t − θ) + noise(σ).
         <span style='color:#F8FAFC;font-weight:700'>Variables:</span> `theta` — dead time (minutes); `sigma` — noise size (percentage points); `hist` — the buffer of past true values.
         <span style='color:#F8FAFC;font-weight:700'>Try changing it:</span> In the simulator, raise the dead time to 2.0 minutes with the tuning unchanged, and watch a well-behaved loop start to oscillate — the controller is steering by old news.
 
+        """
+    )
+    concepts_b4 = mo.md(
+        """
         ### Block 4 — The controller
         <span style='color:#F8FAFC;font-weight:700'>Concept:</span> Three kinds of reaction — to the present error (proportional), to the accumulated error (integral), and to the rate of change of the measurement (derivative) — summed around the steady-state bias flow, then limited by the physical valve.
         <span style='color:#F8FAFC;font-weight:700'>Formula:</span> Fw = Fw,bias + Kc [ u + (1/Ti)∫u dt + Td dCmeas/dt ], with u = Cmeas − Csp.
         <span style='color:#F8FAFC;font-weight:700'>Variables:</span> `Kc` — controller gain (litres per minute per percentage point); `Ti` — integral time (minutes); `Td` — derivative time (minutes); `int_u` — the accumulated integral of u.
         <span style='color:#F8FAFC;font-weight:700'>Try changing it:</span> In the simulator, run the bad-bale scenario with proportional-only control and note the steady-state error, then switch to proportional plus integral without touching the gain — the offset disappears, and only the integral term changed.
 
+        """
+    )
+    concepts_b5 = mo.md(
+        """
         ### Block 5 — Performance measures
         <span style='color:#F8FAFC;font-weight:700'>Concept:</span> A response is judged by numbers, not by eye: how far it overshot, how long it took to settle, what error remained, and how much total error accumulated.
         <span style='color:#F8FAFC;font-weight:700'>Formula:</span> Steady-state error is the mean of (setpoint − consistency) over the final 10 minutes; the integral of absolute error accumulates the absolute error at every step.
@@ -1161,11 +1356,14 @@ def _(
         [
             concepts_md,
             mo.ui.code_editor(value=steady_code, language="python", disabled=True),
+            concepts_b2,
             mo.ui.code_editor(value=balances_code, language="python", disabled=True),
+            concepts_b3,
             mo.ui.code_editor(value=measure_code, language="python", disabled=True),
+            concepts_b4,
             mo.ui.code_editor(value=controller_code, language="python", disabled=True),
+            concepts_b5,
             mo.ui.code_editor(value=metrics_code, language="python", disabled=True),
-            concepts_md2,
         ]
     )
 
