@@ -75,8 +75,16 @@ def _(mo):
         "--ring:#2DD4BF !important}"
         "html,body{background-color:#0B1220 !important;color:#E2E8F0 !important}"
         ".prose,.markdown{color:#E2E8F0 !important}"
-        "h1,h2,h3,h4,h5,h6{color:#F8FAFC}"
+        "h1,h2,h3,h4,h5,h6{color:#F8FAFC !important}"
         "p,li,td,th,label,span{color:#E2E8F0}"
+        # Markdown tables keep Marimo's light row backgrounds unless the
+        # table, header and row backgrounds are all overridden (seen live:
+        # pale text on white rows in the overview table).
+        "table{background-color:#0F172A !important}"
+        "thead th{background-color:#1E293B !important;color:#F8FAFC !important}"
+        "tbody tr{background-color:#0F172A !important}"
+        "tbody tr:nth-child(even){background-color:#16233B !important}"
+        "tbody td{color:#E2E8F0 !important}"
         # Bold/emphasised words in prose keep Marimo's dark colour unless
         # they are targeted directly (seen live: dark-on-dark fragments).
         "strong,b{color:#F8FAFC !important}"
