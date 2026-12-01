@@ -50,8 +50,30 @@ def _(mo):
     # so the app's own inline-styled cards/banners keep their exact colours.
     mo.Html(
         "<style>"
-        ":root{color-scheme:dark}"
-        "body,main,article{background-color:#0B1220 !important;color:#E2E8F0 !important}"
+        # Marimo's whole UI (page, tab bar, cards, widgets) is painted from
+        # these CSS variables, so overriding the variables themselves is
+        # what actually turns the page dark. Setting colours on body/main
+        # alone (the previous attempt) lightened the text while Marimo's
+        # variable-driven containers stayed white, making prose invisible.
+        ":root{color-scheme:dark !important;"
+        "--background:#0B1220 !important;"
+        "--foreground:#E2E8F0 !important;"
+        "--card:#1E293B !important;"
+        "--card-foreground:#E2E8F0 !important;"
+        "--popover:#1E293B !important;"
+        "--popover-foreground:#E2E8F0 !important;"
+        "--muted:#1E293B !important;"
+        "--muted-foreground:#94A3B8 !important;"
+        "--border:#334155 !important;"
+        "--input:#334155 !important;"
+        "--primary:#22C55E !important;"
+        "--primary-foreground:#0B1220 !important;"
+        "--secondary:#1E293B !important;"
+        "--secondary-foreground:#E2E8F0 !important;"
+        "--accent:#134E4A !important;"
+        "--accent-foreground:#2DD4BF !important;"
+        "--ring:#2DD4BF !important}"
+        "html,body{background-color:#0B1220 !important;color:#E2E8F0 !important}"
         ".prose,.markdown{color:#E2E8F0 !important}"
         "h1,h2,h3,h4,h5,h6{color:#F8FAFC}"
         "p,li,td,th,label,span{color:#E2E8F0}"
