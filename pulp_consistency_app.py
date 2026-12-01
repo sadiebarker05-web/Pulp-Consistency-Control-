@@ -1429,18 +1429,42 @@ def _(
         """
     )
 
+    # The code excerpts are rendered as styled HTML, not mo.ui.code_editor:
+    # the editor widget renders in an isolated container whose syntax theme
+    # left the code text nearly invisible (pale on white) under the site's
+    # dark theme. Inline styles are the reliable route — plain black code
+    # on a white panel, with muted line numbers.
+    import html as _html
+
+    def _code_block(_code):
+        _lines = []
+        for _i, _line in enumerate(_code.split("\n"), start=1):
+            _lines.append(
+                "<div><span style='display:inline-block;width:2em;color:#94A3B8;"
+                "text-align:right;margin-right:1em;user-select:none'>"
+                f"{_i}</span>"
+                "<span style='color:#000000;white-space:pre'>"
+                f"{_html.escape(_line) if _line.strip() else '&nbsp;'}</span></div>"
+            )
+        return mo.Html(
+            "<div style='background:#FFFFFF;border:1px solid #CBD5E1;border-radius:8px;"
+            "padding:12px 16px;font-family:ui-monospace,Menlo,Consolas,monospace;"
+            "font-size:13.5px;line-height:1.55;overflow-x:auto'>"
+            + "".join(_lines) + "</div>"
+        )
+
     tab3 = mo.vstack(
         [
             concepts_md,
-            mo.ui.code_editor(value=steady_code, language="python", disabled=True),
+            _code_block(steady_code),
             concepts_b2,
-            mo.ui.code_editor(value=balances_code, language="python", disabled=True),
+            _code_block(balances_code),
             concepts_b3,
-            mo.ui.code_editor(value=measure_code, language="python", disabled=True),
+            _code_block(measure_code),
             concepts_b4,
-            mo.ui.code_editor(value=controller_code, language="python", disabled=True),
+            _code_block(controller_code),
             concepts_b5,
-            mo.ui.code_editor(value=metrics_code, language="python", disabled=True),
+            _code_block(metrics_code),
         ]
     )
 
