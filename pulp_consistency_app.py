@@ -13,31 +13,55 @@ def _():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    # Professional palette ONLY (BUILD_PLAN section 2):
-    NAVY = "#1B2A4A"
-    SLATE = "#64748B"
-    TEAL = "#0F766E"
-    AMBER = "#D97706"
-    BLUE = "#2563EB"
-    RED = "#B91C1C"
+    # Dark theme palette: charcoal-navy surfaces, emerald green = process,
+    # turquoise/cyan = control loop, muted red = faults only:
+    NAVY = "#E2E8F0"
+    SLATE = "#94A3B8"
+    TEAL = "#22C55E"
+    AMBER = "#2DD4BF"
+    BLUE = "#22D3EE"
+    RED = "#F87171"
     GREY = "#9CA3AF"
-    LIGHT = "#F1F5F9"
+    LIGHT = "#1E293B"
 
     plt.rcParams.update(
         {
-            "axes.facecolor": "white",
-            "figure.facecolor": "white",
+            "axes.facecolor": "#0F172A",
+            "figure.facecolor": "#0F172A",
             "axes.edgecolor": SLATE,
             "axes.labelcolor": NAVY,
             "xtick.color": NAVY,
             "ytick.color": NAVY,
             "text.color": NAVY,
             "axes.grid": True,
-            "grid.color": "#E2E8F0",
+            "grid.color": "#334155",
             "grid.linewidth": 0.7,
         }
     )
     return AMBER, BLUE, GREY, LIGHT, NAVY, RED, SLATE, TEAL, mo, np, plt
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    # Dark-mode support: Marimo's own chrome cannot be fully themed from inside
+    # a notebook, but the page background and prose/markdown text can. Every
+    # rule below sets background AND colour together on the containers it
+    # targets, and uses no !important on inline-styled elements' properties,
+    # so the app's own inline-styled cards/banners keep their exact colours.
+    mo.Html(
+        "<style>"
+        ":root{color-scheme:dark}"
+        "body,main,article{background-color:#0B1220 !important;color:#E2E8F0 !important}"
+        ".prose,.markdown{color:#E2E8F0 !important}"
+        "h1,h2,h3,h4,h5,h6{color:#F8FAFC}"
+        "p,li,td,th,label,span{color:#E2E8F0}"
+        "a{color:#2DD4BF}"
+        "table,td,th{border-color:#334155 !important}"
+        "code,pre{background-color:#1E293B !important;color:#A7F3D0 !important}"
+        "input,select,textarea{background-color:#1E293B;color:#E2E8F0}"
+        "</style>"
+    )
+    return
 
 
 @app.cell(hide_code=True)
@@ -255,7 +279,7 @@ def _(mo):
             "It is the manipulated variable, because the incoming consistency is the quantity the controller adjusts directly in order to hold the outgoing consistency constant": "manipulated",
             "It is measurement noise, because any change in the incoming stock is random and averages out to zero before it can affect the consistency leaving the chest": "noise",
         },
-        label="Question 3. Recycled bales vary from load to load, so the consistency of the stock entering the dilution step keeps stepping up and down. In the language of the model on the first tab, what is this variation?",
+        label="Question 3. Recycled bales vary from load to load, so the consistency of the stock entering the dilution step keeps stepping up and down. In the language of the model on the Dynamics & Control tab, what is this variation?",
     )
     q4 = mo.ui.radio(
         options={
@@ -327,7 +351,7 @@ def _(
     ax1.set_xlabel("Time (minutes)")
     ax1.set_ylabel("Consistency (%)")
     ax1.set_title("Consistency response — true, measured, and setpoint", color=NAVY, weight="bold", fontsize=11)
-    ax1.legend(loc="best", fontsize=8)
+    ax1.legend(loc="best", fontsize=8, facecolor="#1E293B", edgecolor="#334155", labelcolor="#E2E8F0")
     fig1.tight_layout()
 
     # Plot 2 — dilution water flow
@@ -342,7 +366,7 @@ def _(
     ax2.set_xlabel("Time (minutes)")
     ax2.set_ylabel("Water flow (litres per minute)")
     ax2.set_title("Dilution-water flow — the manipulated variable", color=NAVY, weight="bold", fontsize=11)
-    ax2.legend(loc="best", fontsize=8)
+    ax2.legend(loc="best", fontsize=8, facecolor="#1E293B", edgecolor="#334155", labelcolor="#E2E8F0")
     fig2.tight_layout()
 
     # Plot 3 — chest volume
@@ -354,7 +378,7 @@ def _(
     ax3.set_xlabel("Time (minutes)")
     ax3.set_ylabel("Volume (litres)")
     ax3.set_title("Stock chest volume — a fuller chest responds more slowly", color=NAVY, weight="bold", fontsize=11)
-    ax3.legend(loc="best", fontsize=8)
+    ax3.legend(loc="best", fontsize=8, facecolor="#1E293B", edgecolor="#334155", labelcolor="#E2E8F0")
     fig3.tight_layout()
 
     _settle_txt = ("did not settle within the 60-minute run" if met["settling"] is None
@@ -412,7 +436,7 @@ def _(q1, q2, q3, q4, q5, q6):
     _given = {"q1": q1.value, "q2": q2.value, "q3": q3.value,
               "q4": q4.value, "q5": q5.value, "q6": q6.value}
     _explain = {
-        "q1": "A controller can only control what it measures. The fouled sensor reports stock that is thinner than the truth, so the controller cuts the water, and the real consistency climbs above the setpoint while the screen shows a perfect 3.0 percent. **Try it in the simulator:** there is no fouling control, but watch the grey measured line versus the teal true line whenever noise or dead time is large — the controller only ever sees the grey one.",
+        "q1": "A controller can only control what it measures. The fouled sensor reports stock that is thinner than the truth, so the controller cuts the water, and the real consistency climbs above the setpoint while the screen shows a perfect 3.0 percent. **Try it in the simulator:** there is no fouling control, but watch the grey measured line versus the green true line whenever noise or dead time is large — the controller only ever sees the grey one.",
         "q2": "A valve at 100 percent is saturated: it has nothing left to give. If the integral term keeps adding up the error during saturation, that stored-up action is released all at once when the disturbance passes, producing a large overshoot the other way — integral windup. The simulator uses anti-windup, which pauses the integral while the valve is saturated. **Try it in the simulator:** choose the bad-bale scenario, raise the incoming consistency, and look for the valve-saturated warning on the water-flow plot.",
         "q3": "A disturbance is any change that enters the process from outside the loop: the controller did not cause it and cannot stop it happening. Feedback can only react after the disturbance has begun to change the measurement. Bale-to-bale variation is the classic recycled-mill disturbance. **Try it in the simulator:** the bad-bale and clean-batch scenarios are exactly this — a step disturbance in the incoming consistency at 5 minutes.",
         "q4": "Dead time is time during which the controller is acting on old information. Doubling it means every correction is based on a staler measurement, so the controller over-corrects, then over-corrects back — oscillation. The standard fix is gentler tuning: smaller controller gain and slower integral action. **Try it in the simulator:** keep the tuning fixed and raise the dead-time slider from 0.5 to 2.0 minutes, and watch the response become more oscillatory.",
@@ -480,39 +504,39 @@ def _(
     for _key, _name, _note, _cons, _why, _elabel, _extra in _steps:
         _is_sel = _key == _sel
         _is_ctrl = _key == "8"
-        _border = "#D97706" if (_is_sel or _is_ctrl) else "#0F766E"
+        _border = "#2DD4BF" if (_is_sel or _is_ctrl) else "#10B981"
         _bw = "4px" if _is_sel else ("2.5px" if _is_ctrl else "2px")
-        _bg = "#FFFBEB" if _is_sel else ("#FFF7ED" if _is_ctrl else "#F0FDF9")
-        _shadow = "box-shadow:0 4px 14px rgba(217,119,6,0.4);transform:scale(1.05);" if _is_sel else ""
+        _bg = "#134E4A" if _is_sel else ("#0E2A30" if _is_ctrl else "#0B2420")
+        _shadow = "box-shadow:0 4px 14px rgba(45,212,191,0.45);transform:scale(1.05);" if _is_sel else ""
         _boxes += (
             f"<div style='flex:1 1 118px;border:{_bw} solid {_border};background:{_bg};"
             f"border-radius:8px;padding:8px 6px;text-align:center;{_shadow}'>"
-            f"<div style='color:#64748B;font-size:0.8em'>Step {_key}</div>"
-            f"<div style='color:#1B2A4A;font-weight:700;font-size:0.92em'>{_name}</div>"
-            f"<div style='color:#64748B;font-size:0.8em'>{_note}</div></div>"
-            + ("<div style='align-self:center;color:#1B2A4A;font-size:1.2em'>&#8594;</div>" if _key != "9" else "")
+            f"<div style='color:#94A3B8;font-size:0.8em'>Step {_key}</div>"
+            f"<div style='color:#E2E8F0;font-weight:700;font-size:0.92em'>{_name}</div>"
+            f"<div style='color:#94A3B8;font-size:0.8em'>{_note}</div></div>"
+            + ("<div style='align-self:center;color:#E2E8F0;font-size:1.2em'>&#8594;</div>" if _key != "9" else "")
         )
     flow_html = (
-        "<div style='border:1px solid #E2E8F0;border-radius:10px;padding:14px;background:white'>"
-        "<div style='background:#F1F5F9;border-radius:6px;padding:8px 12px;color:#115E59;"
+        "<div style='border:1px solid #334155;border-radius:10px;padding:14px;background:#0F172A'>"
+        "<div style='background:#1E293B;border-radius:6px;padding:8px 12px;color:#34D399;"
         "font-weight:700;margin-bottom:10px'>Consistency trajectory: about 14% at the pulper &#8594; "
         "5\u20136% for screening &#8594; back up to about 8% after the thickener &#8594; "
-        "<span style='color:#D97706'>controlled to 3.0% at Step 8</span> &#8594; paper machine</div>"
+        "<span style='color:#2DD4BF'>controlled to 3.0% at Step 8</span> &#8594; paper machine</div>"
         f"<div style='display:flex;flex-wrap:wrap;gap:4px;align-items:stretch'>{_boxes}</div>"
-        "<div style='margin-top:10px;color:#64748B;font-size:0.92em'>The step you selected above is "
-        "highlighted in amber on the diagram, and explained in the panel directly below. "
-        "Step 8 always carries an amber border because it is the control step.</div></div>"
+        "<div style='margin-top:10px;color:#94A3B8;font-size:0.92em'>The step you selected above is "
+        "highlighted in turquoise on the diagram, and explained in the panel directly below. "
+        "Step 8 always carries a turquoise border because it is the control step.</div></div>"
     )
     _sel_step = next(_s for _s in _steps if _s[0] == _sel)
     detail_html = (
-        "<div style='border:1px solid #E2E8F0;border-left:6px solid #D97706;border-radius:10px;"
-        "padding:16px 20px;background:#FFFBEB'>"
-        f"<div style='color:#64748B;font-size:0.85em;font-weight:700;letter-spacing:1px'>STEP {_sel_step[0]} OF 9</div>"
-        f"<div style='color:#1B2A4A;font-size:1.35em;font-weight:800;margin:2px 0 6px'>{_sel_step[1]}</div>"
-        f"<div style='display:inline-block;background:#1B2A4A;color:white;border-radius:999px;"
+        "<div style='border:1px solid #334155;border-left:6px solid #2DD4BF;border-radius:10px;"
+        "padding:16px 20px;background:#0E2A30'>"
+        f"<div style='color:#94A3B8;font-size:0.85em;font-weight:700;letter-spacing:1px'>STEP {_sel_step[0]} OF 9</div>"
+        f"<div style='color:#E2E8F0;font-size:1.35em;font-weight:800;margin:2px 0 6px'>{_sel_step[1]}</div>"
+        f"<div style='display:inline-block;background:#111E33;color:white;border-radius:999px;"
         f"padding:3px 12px;font-size:0.9em;margin-bottom:10px'>Consistency here: {_sel_step[3]}</div>"
-        f"<p style='color:#1B2A4A;margin:0 0 8px'><strong>Why it is needed:</strong> {_sel_step[4]}</p>"
-        f"<p style='color:#1B2A4A;margin:0'><strong>{_sel_step[5]}:</strong> {_sel_step[6]}</p></div>"
+        f"<p style='color:#E2E8F0;margin:0 0 8px'><strong>Why it is needed:</strong> {_sel_step[4]}</p>"
+        f"<p style='color:#E2E8F0;margin:0'><strong>{_sel_step[5]}:</strong> {_sel_step[6]}</p></div>"
     )
     overview_md = mo.md(
         """
@@ -532,27 +556,27 @@ def _(
         """
     )
     takeaway_html = (
-        "<div style='border-left:6px solid #0F766E;background:#F0FDF9;border-radius:8px;"
-        "padding:12px 18px;color:#1B2A4A;font-size:1.05em'>Everything before Step 8 creates "
-        "variability. <strong>Step 8 is where control fights it.</strong> Amber marks the "
+        "<div style='border-left:6px solid #10B981;background:#0B2420;border-radius:8px;"
+        "padding:12px 18px;color:#E2E8F0;font-size:1.05em'>Everything before Step 8 creates "
+        "variability. <strong>Step 8 is where control fights it.</strong> Turquoise marks the "
         "control loop only: consistency sensor &#8594; controller &#8594; dilution-water valve.</div>"
     )
 
     _stat_cards = ""
     for _big, _lab, _col in [
-        ("14%", "consistency at the pulper", "#1B2A4A"),
-        ("8%", "thick stock from the thickener", "#1B2A4A"),
-        ("3.0%", "controlled target to the paper machine", "#D97706"),
+        ("14%", "consistency at the pulper", "#22C55E"),
+        ("8%", "thick stock from the thickener", "#22C55E"),
+        ("3.0%", "controlled target to the paper machine", "#2DD4BF"),
     ]:
         _stat_cards += (
-            f"<div style='background:white;border-radius:10px;padding:14px 18px;flex:1 1 180px'>"
+            f"<div style='background:#1E293B;border-radius:10px;padding:14px 18px;flex:1 1 180px'>"
             f"<div style='color:{_col};font-size:1.9em;font-weight:800;line-height:1.1'>{_big}</div>"
-            f"<div style='color:#64748B'>{_lab}</div></div>"
+            f"<div style='color:#94A3B8'>{_lab}</div></div>"
         )
     header_hero = mo.Html(
-        "<div style='background:linear-gradient(120deg,#1B2A4A 0%,#173F5F 55%,#0F766E 100%);"
+        "<div style='background:linear-gradient(120deg,#0B1220 0%,#0C2B26 55%,#065F46 100%);"
         "padding:34px 30px 28px;border-radius:12px;color:white'>"
-        "<div style='font-size:0.85em;letter-spacing:2px;color:#FBBF24;font-weight:700'>"
+        "<div style='font-size:0.85em;letter-spacing:2px;color:#2DD4BF;font-weight:700'>"
         "PROCESS DYNAMICS &amp; CONTROL \u00b7 RECYCLED PAPER MILL</div>"
         "<h1 style='color:white;margin:10px 0 6px;font-size:2.6em;font-weight:800;line-height:1.1'>"
         "Pulp Consistency Control</h1>"
@@ -640,14 +664,14 @@ def _(
 
     def _key_terms_box(terms):
         _rows = "".join(
-            f"<p style='margin:0 0 9px;color:#334155'><strong style='color:#1B2A4A'>{_t}</strong>"
+            f"<p style='margin:0 0 9px;color:#CBD5E1'><strong style='color:#22C55E'>{_t}</strong>"
             f" \u2014 {_d}</p>"
             for _t, _d in terms
         )
         return mo.Html(
-            "<div style='background:#F1F5F9;border:1px solid #E2E8F0;"
-            "border-top:6px solid #1B2A4A;border-radius:10px;padding:16px 18px'>"
-            "<div style='color:#1B2A4A;font-weight:800;font-size:1.08em;"
+            "<div style='background:#1E293B;border:1px solid #334155;"
+            "border-top:6px solid #22C55E;border-radius:10px;padding:16px 18px'>"
+            "<div style='color:#22C55E;font-weight:800;font-size:1.08em;"
             "margin-bottom:10px'>Key terms</div>"
             f"{_rows}</div>"
         )
@@ -806,8 +830,8 @@ def _(
         """
 
         Three plots share the same time axis. The first shows the consistency: the true value
-        (teal), what the sensor reports (thin grey — delayed and noisy, and the only thing
-        the controller ever sees), and the setpoint (amber dashed). The second shows the
+        (green), what the sensor reports (thin grey — delayed and noisy, and the only thing
+        the controller ever sees), and the setpoint (turquoise dashed). The second shows the
         dilution-water flow the controller commanded. The third shows the chest volume,
         because a changing volume means a changing process speed. Under the plots, four
         performance measures are computed live for the current run.
@@ -834,23 +858,23 @@ def _(
           the Practice tab tests — against failures that really happen in mills.
 
         *Next: the Practice tab (What Can Go Wrong), and then the Code \u2194 Concepts tab, where every
-        formula from the Learn tab is matched to the code that computes it.*
+        formula from the Dynamics & Control tab is matched to the code that computes it.*
         """
     )
 
     def _group_heading(text):
         return mo.Html(
-            "<div style='color:#1B2A4A;font-weight:800;font-size:0.95em;"
+            "<div style='color:#E2E8F0;font-weight:800;font-size:0.95em;"
             "letter-spacing:1px;text-transform:uppercase;"
-            "border-bottom:2px solid #0F766E;padding-bottom:4px;"
+            "border-bottom:2px solid #10B981;padding-bottom:4px;"
             f"margin:14px 0 2px'>{text}</div>"
         )
 
     sidebar = mo.vstack(
         [
             mo.Html(
-                "<div style='color:#1B2A4A;font-weight:800;font-size:1.15em'>Controls</div>"
-                "<div style='color:#64748B;font-size:0.92em'>Move a slider and watch the "
+                "<div style='color:#E2E8F0;font-weight:800;font-size:1.15em'>Controls</div>"
+                "<div style='color:#94A3B8;font-size:0.92em'>Move a slider and watch the "
                 "plots beside it change.</div>"
             ),
             _group_heading("Mode"),
@@ -866,7 +890,7 @@ def _(
 
     def _banner(num, title, sub=""):
         return mo.Html(
-            "<div style='background:#1B2A4A;border-radius:8px;padding:12px 18px;"
+            "<div style='background:#111E33;border-radius:8px;padding:12px 18px;"
             "margin:22px 0 6px;display:flex;align-items:center;gap:16px'>"
             f"<div style='color:#5EEAD4;font-size:2em;font-weight:800;line-height:1'>{num}</div>"
             f"<div><div style='color:white;font-size:1.3em;font-weight:700'>{title}</div>"
@@ -874,37 +898,54 @@ def _(
         )
 
     key_idea_html = mo.Html(
-        "<div style='border-left:6px solid #0F766E;background:#F0FDF9;border-radius:8px;"
-        "padding:12px 18px;color:#1B2A4A;flex:1 1 300px'><strong>Key idea:</strong> thick stock "
+        "<div style='border-left:6px solid #10B981;background:#0B2420;border-radius:8px;"
+        "padding:12px 18px;color:#E2E8F0;flex:1 1 300px'><strong>Key idea:</strong> thick stock "
         "pulps and stores well, but only thin, steady stock makes good paper. The whole line "
         "exists to go from about 14 percent down to a held 3.0 percent.</div>"
     )
     numbers_html = mo.Html(
-        "<div style='border-left:6px solid #1B2A4A;background:#F1F5F9;border-radius:8px;"
-        "padding:12px 18px;color:#1B2A4A;flex:1 1 300px'><strong>By the numbers:</strong> at the "
+        "<div style='border-left:6px solid #2DD4BF;background:#1E293B;border-radius:8px;"
+        "padding:12px 18px;color:#E2E8F0;flex:1 1 300px'><strong>By the numbers:</strong> at the "
         "starting point of the model, 100 litres per minute of 8 percent stock needs about "
-        "167 litres per minute of dilution water to become 3.0 percent stock. Section 4 shows "
+        "167 litres per minute of dilution water to become 3.0 percent stock. Section 4, on the Dynamics & Control tab, shows "
         "where that number comes from.</div>"
     )
     learn_callout = mo.Html(
-        "<div style='border:2px solid #0F766E;border-radius:10px;padding:18px 22px;"
-        "background:white;color:#1B2A4A;margin-top:20px'>"
+        "<div style='border:2px solid #10B981;border-radius:10px;padding:18px 22px;"
+        "background:#1E293B;color:#E2E8F0;margin-top:20px'>"
         "<div style='font-size:1.2em;font-weight:800;margin-bottom:4px'>You have the whole picture \u2014 now run it</div>"
         "Open the <strong>Simulate</strong> tab at the top of this page. Start in Manual mode "
         "and try to hold 3.0 percent yourself after the 5-minute event; you will feel the lag "
         "and the dead time that Sections 3 and 4 described. Then hand the valve to the "
         "automatic controller and tune it.</div>"
     )
+    process_callout = mo.Html(
+        "<div style='border:2px solid #2DD4BF;border-radius:10px;padding:18px 22px;"
+        "background:#1E293B;color:#E2E8F0;margin-top:20px'>"
+        "<div style='font-size:1.2em;font-weight:800;margin-bottom:4px'>Next: Dynamics &amp; Control</div>"
+        "You have seen what the mill does, step by step. The next tab, "
+        "<strong>Dynamics &amp; Control</strong>, asks why holding 3.0 percent is hard: the stock "
+        "answers slowly, the sensor reports late and noisily, and something has to keep correcting "
+        "the water valve. It starts with feedback, then builds the simple model the simulator runs.</div>"
+    )
+    dyn_banner = mo.Html(
+        "<div style='background:linear-gradient(120deg,#0B1220 0%,#0C2B26 60%,#065F46 100%);"
+        "padding:26px 28px;border-radius:12px;color:white'>"
+        "<h1 style='color:white;margin:0;font-size:2.1em;font-weight:800'>Dynamics &amp; Control</h1>"
+        "<p style='color:#CBD5E1;margin:8px 0 0 0;font-size:1.08em'>Why the stock fights back "
+        "\u2014 and how feedback tames it. First the idea of feedback, then the model that puts "
+        "numbers on it.</p></div>"
+    )
     sim_banner = mo.Html(
-        "<div style='background:linear-gradient(120deg,#1B2A4A 0%,#173F5F 60%,#0F766E 100%);"
+        "<div style='background:linear-gradient(120deg,#0B1220 0%,#0C2B26 60%,#065F46 100%);"
         "padding:26px 28px;border-radius:12px;color:white'>"
         "<h1 style='color:white;margin:0;font-size:2.1em;font-weight:800'>Simulate \u2014 Run the Loop Yourself</h1>"
         "<p style='color:#CBD5E1;margin:8px 0 0 0;font-size:1.08em'>You are the operator of the "
-        "Step 8 dilution loop from the Learn tab. Every run starts at a steady 3.0 percent, "
+        "Step 8 dilution loop from the Learn the Process tab. Every run starts at a steady 3.0 percent, "
         "and something happens at 5 minutes. Your job: keep the consistency at the setpoint.</p></div>"
     )
 
-    tab_learn = mo.vstack(
+    tab_process = mo.vstack(
         [
             header_hero, header_intro,
             _banner("1", "What is consistency?", "The one property this whole site is about"),
@@ -913,6 +954,13 @@ def _(
             _banner("2", "Process overview \u2014 the recycled fibre line", "Click a step: the diagram and the explanation move together"),
             diagram_intro, step_radio, mo.Html(flow_html), mo.Html(detail_html),
             overview_md, mo.Html(takeaway_html),
+            process_callout,
+        ]
+    )
+
+    tab_dyn = mo.vstack(
+        [
+            dyn_banner,
             _banner("3", "Why control is needed \u2014 and what feedback control is", "Measure, compare, correct, repeat"),
             mo.hstack([primer2, glossary2_box], widths=[2, 1]),
             _banner("4", "The model", "Two balances, one measurement, one controller"),
@@ -942,7 +990,7 @@ def _(
 
     practice_intro = mo.md(
         """
-        <div style="background:#1B2A4A;padding:20px 24px;border-radius:10px;color:white">
+        <div style="background:#111E33;padding:20px 24px;border-radius:10px;color:white">
         <h1 style="color:white;margin:0;font-size:2em;font-weight:800">Practice — What Can Go Wrong in a Real Mill</h1>
         <p style="color:#CBD5E1;margin:8px 0 0 0">Six short questions. Every one is a real mill failure, and every one is a control-systems problem underneath. Answers use full words, and feedback appears below the questions as you answer.</p>
         </div>
@@ -951,7 +999,7 @@ def _(
     tab2 = mo.vstack([practice_intro, q1, q2, q3, q4, q5, q6, mo.md(quiz_feedback)])
 
     steady_code = (
-        "# Starting condition: steady state at the setpoint (Learn tab, section 4)\n"
+        "# Starting condition: steady state at the setpoint (Dynamics & Control tab, section 4)\n"
         "# C = Fs * Cin / (Fs + Fw)  =>  Fw = Fs * (Cin - Csp) / Csp\n"
         "Fw_bias = Fs * (Cin_base - Csp) / Csp   # 100 * (8 - 3) / 3 = 166.7 L/min\n"
         "Fout_base = Fs + Fw_bias               # outflow = total inflow at steady state"
@@ -981,7 +1029,7 @@ def _(
         "Fw = clip(Fw, 0.0, 350.0)                   # valve limits, litres per minute"
     )
     metrics_code = (
-        "# Performance measures (Learn tab, section 6)\n"
+        "# Performance measures (Simulate tab, section 6)\n"
         "iae = sum(abs(Csp - C)) * dt                # integral of absolute error\n"
         "sse = mean(Csp[-200:] - C[-200:])           # steady-state error, final 10 min\n"
         "# settling: last time the consistency is more than 0.1 points from the\n"
@@ -990,14 +1038,14 @@ def _(
 
     concepts_md = mo.md(
         """
-        <div style="background:#1B2A4A;padding:20px 24px;border-radius:10px;color:white">
+        <div style="background:#111E33;padding:20px 24px;border-radius:10px;color:white">
         <h1 style="color:white;margin:0;font-size:2em;font-weight:800">Code ↔ Concepts</h1>
-        <p style="color:#CBD5E1;margin:8px 0 0 0">Every formula from the Learn tab, matched to the code that computes it. The excerpts below are the actual logic of the simulator on the Simulate tab, shortened only by removing plotting and user-interface lines.</p>
+        <p style="color:#CBD5E1;margin:8px 0 0 0">Every formula from the Dynamics & Control tab, matched to the code that computes it. The excerpts below are the actual logic of the simulator on the Simulate tab, shortened only by removing plotting and user-interface lines.</p>
         </div>
 
         ## Mapping table — concept, formula, code block
 
-        | Concept (Learn tab section) | Formula | Code block |
+        | Concept (Dynamics & Control tab section) | Formula | Code block |
         |---|---|---|
         | Steady-state dilution (Section 4) | C = Fs × Cin / (Fs + Fw) | Block 1 — starting condition |
         | Total balance (Section 4) | dV/dt = Fs + Fw − Fout | Block 2 — the balances |
@@ -1057,7 +1105,8 @@ def _(
 
     tabs = mo.ui.tabs(
         {
-            "Learn": tab_learn,
+            "Learn the Process": tab_process,
+            "Dynamics & Control": tab_dyn,
             "Simulate": tab_sim,
             "Practice: What Can Go Wrong": tab2,
             "Code \u2194 Concepts": tab3,
