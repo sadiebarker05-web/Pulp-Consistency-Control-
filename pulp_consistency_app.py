@@ -259,16 +259,25 @@ def _(mo):
     get_ti, set_ti = mo.state(4.0)
     get_td, set_td = mo.state(0.3)
     get_theta, set_theta = mo.state(0.5)
+    get_csp, set_csp = mo.state(3.0)
+    get_cin, set_cin = mo.state(8.0)
+    get_fs, set_fs = mo.state(100)
+    get_sigma, set_sigma = mo.state(0.03)
+    get_v0, set_v0 = mo.state(2000)
     return (
-        get_ctrl, get_kc, get_mode, get_scen, get_td, get_theta, get_ti,
-        set_ctrl, set_kc, set_mode, set_scen, set_td, set_theta, set_ti,
+        get_cin, get_csp, get_ctrl, get_fs, get_kc, get_mode, get_scen,
+        get_sigma, get_td, get_theta, get_ti, get_v0,
+        set_cin, set_csp, set_ctrl, set_fs, set_kc, set_mode, set_scen,
+        set_sigma, set_td, set_theta, set_ti, set_v0,
     )
 
 
 @app.cell(hide_code=True)
 def _(
-    get_ctrl, get_kc, get_mode, get_scen, get_td, get_theta, get_ti, mo,
-    set_ctrl, set_kc, set_mode, set_scen, set_td, set_theta, set_ti,
+    get_cin, get_csp, get_ctrl, get_fs, get_kc, get_mode, get_scen, get_sigma,
+    get_td, get_theta, get_ti, get_v0, mo,
+    set_cin, set_csp, set_ctrl, set_fs, set_kc, set_mode, set_scen, set_sigma,
+    set_td, set_theta, set_ti, set_v0,
 ):
     mode_radio = mo.ui.radio(
         options=["Manual", "Automatic"],
@@ -306,15 +315,39 @@ def _(
                              label="Derivative time Td (minutes)")
     theta_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=get_theta(), on_change=set_theta,
                                 label="Dead time theta (minutes)")
+    csp_slider = mo.ui.slider(2.5, 3.5, step=0.1, value=get_csp(), on_change=set_csp,
+                              label="Consistency setpoint (%)")
+    cin_slider = mo.ui.slider(6.0, 10.0, step=0.5, value=get_cin(), on_change=set_cin,
+                              label="Incoming consistency before the event (%)")
+    fs_slider = mo.ui.slider(80, 120, step=5, value=get_fs(), on_change=set_fs,
+                             label="Thick-stock flow (litres/min)")
+    sigma_slider = mo.ui.slider(0.0, 0.15, step=0.01, value=get_sigma(), on_change=set_sigma,
+                                label="Measurement noise sigma (% points)")
+    v0_slider = mo.ui.slider(1200, 3000, step=100, value=get_v0(), on_change=set_v0,
+                             label="Starting chest volume (litres)")
     return (
-        controller_dropdown, kc_slider, mode_radio, scenario_dropdown,
-        td_slider, theta_slider, ti_slider,
+        cin_slider, controller_dropdown, csp_slider, fs_slider, kc_slider,
+        mode_radio, scenario_dropdown, sigma_slider,
+        td_slider, theta_slider, ti_slider, v0_slider,
     )
 
 
 @app.cell(hide_code=True)
-def _(mo, set_ctrl, set_kc, set_mode, set_scen, set_theta, set_ti):
+def _(
+    mo, set_cin, set_csp, set_ctrl, set_fs, set_kc, set_mode, set_scen,
+    set_sigma, set_theta, set_ti, set_v0,
+):
     _bad_bale = "Bad bale: incoming consistency 8% to 10% at 5 min"
+
+    def _reset_process():
+        # Presets also restore the nominal process conditions, so a noisy or
+        # low-volume experiment from an earlier question cannot leak into a
+        # preset run and make it look badly tuned.
+        set_csp(3.0)
+        set_cin(8.0)
+        set_fs(100)
+        set_sigma(0.03)
+        set_v0(2000)
 
     def _preset_p_only(_value):
         set_mode("Automatic")
@@ -322,6 +355,7 @@ def _(mo, set_ctrl, set_kc, set_mode, set_scen, set_theta, set_ti):
         set_kc(120)
         set_theta(0.5)
         set_scen(_bad_bale)
+        _reset_process()
 
     def _preset_pi(_value):
         set_mode("Automatic")
@@ -330,6 +364,7 @@ def _(mo, set_ctrl, set_kc, set_mode, set_scen, set_theta, set_ti):
         set_ti(4.0)
         set_theta(0.5)
         set_scen(_bad_bale)
+        _reset_process()
 
     def _preset_aggressive(_value):
         set_mode("Automatic")
@@ -338,6 +373,7 @@ def _(mo, set_ctrl, set_kc, set_mode, set_scen, set_theta, set_ti):
         set_ti(1.5)
         set_theta(2.0)
         set_scen(_bad_bale)
+        _reset_process()
 
     preset_box = mo.vstack(
         [
@@ -349,7 +385,9 @@ def _(mo, set_ctrl, set_kc, set_mode, set_scen, set_theta, set_ti):
                          kind="neutral", on_change=_preset_aggressive),
             mo.Html(
                 "<div style='color:#94A3B8;font-size:0.88em'>Presets set the mode, "
-                "controller, tuning, dead time, and event in one click.</div>"
+                "controller, tuning, dead time, and event in one click, and restore "
+                "the standard process conditions (setpoint 3.0%, incoming 8%, stock "
+                "flow 100 litres per minute, noise 0.03, chest volume 2000 litres).</div>"
             ),
         ]
     )
@@ -360,17 +398,6 @@ def _(mo, set_ctrl, set_kc, set_mode, set_scen, set_theta, set_ti):
 def _(mo):
     valve_slider = mo.ui.slider(0, 100, step=1, value=48,
                                 label="Water valve opening (%) — Manual mode only")
-    csp_slider = mo.ui.slider(2.5, 3.5, step=0.1, value=3.0,
-                              label="Consistency setpoint (%)")
-    cin_slider = mo.ui.slider(6.0, 10.0, step=0.5, value=8.0,
-                              label="Incoming consistency before the event (%)")
-    fs_slider = mo.ui.slider(80, 120, step=5, value=100,
-                             label="Thick-stock flow (litres/min)")
-    sigma_slider = mo.ui.slider(0.0, 0.15, step=0.01, value=0.03,
-                                label="Measurement noise sigma (% points)")
-    v0_slider = mo.ui.slider(1200, 3000, step=100, value=2000,
-                             label="Starting chest volume (litres)")
-
     step_radio = mo.ui.radio(
         options={
             "1. Recycled paper receiving": "1",
@@ -440,11 +467,7 @@ def _(mo):
         },
         label="Question 6. An engineer adds strong derivative action to a consistency loop whose measurement is noisy. The water valve begins moving rapidly back and forth. Why does this happen, and what do mills usually do instead?",
     )
-    return (
-        cin_slider, csp_slider, fs_slider,
-        q1, q2, q3, q4, q5, q6, sigma_slider, step_radio,
-        v0_slider, valve_slider,
-    )
+    return (q1, q2, q3, q4, q5, q6, step_radio, valve_slider)
 
 
 @app.cell(hide_code=True)
@@ -480,6 +503,7 @@ def _(
     ax1.plot(t, C, color=TEAL, lw=2.2, label="True consistency")
     ax1.plot(t, Csp_s, color=AMBER, lw=1.6, ls="--", label="Setpoint")
     ax1.axvline(5.0, color=SLATE, lw=0.9, ls=":")
+    ax1.set_xlim(0, 60)
     ax1.set_xlabel("Time (minutes)")
     ax1.set_ylabel("Consistency (%)")
     ax1.set_title("Consistency response — true, measured, and setpoint", color=NAVY, weight="bold", fontsize=11)
@@ -494,10 +518,14 @@ def _(
     ax2.axvline(5.0, color=SLATE, lw=0.9, ls=":")
     if res["saturated"]:
         # Badge sits near the limit the valve actually hit (top if it
-        # saturated open, bottom if it saturated shut).
+        # saturated open, bottom if it saturated shut) and near the middle
+        # of the saturated stretch in time, so it labels the event itself.
         _sat_y = 330 if float(np.max(Fw)) >= 349.0 else 15
+        _sat_idx = np.where((Fw >= 349.0) | (Fw <= 1.0))[0]
+        _sat_t = float(np.clip(np.median(t[_sat_idx]), 8, 42)) if len(_sat_idx) else 30
         ax2.annotate("Valve saturated — fully open or fully closed",
-                     xy=(30, _sat_y), fontsize=9, color=RED, weight="bold")
+                     xy=(_sat_t, _sat_y), fontsize=9, color=RED, weight="bold")
+    ax2.set_xlim(0, 60)
     ax2.set_xlabel("Time (minutes)")
     ax2.set_ylabel("Water flow (litres per minute)")
     ax2.set_title("Dilution-water flow — the manipulated variable", color=NAVY, weight="bold", fontsize=11)
@@ -510,6 +538,7 @@ def _(
     ax3.axhline(3200, color=RED, lw=1.0, ls="--", label="Chest full limit (3,200 litres)")
     ax3.axhline(800, color=RED, lw=1.0, ls="--", label="Chest empty limit (800 litres)")
     ax3.axvline(5.0, color=SLATE, lw=0.9, ls=":")
+    ax3.set_xlim(0, 60)
     ax3.set_xlabel("Time (minutes)")
     ax3.set_ylabel("Volume (litres)")
     ax3.set_title("Stock chest volume — a fuller chest responds more slowly", color=NAVY, weight="bold", fontsize=11)
@@ -723,8 +752,10 @@ def _(
     takeaway_html = (
         "<div style='border-left:6px solid #10B981;background:#0B2420;border-radius:8px;"
         "padding:12px 18px;color:#E2E8F0;font-size:1.05em'>Everything before Step 8 creates "
-        "variability. <strong>Step 8 is where control fights it.</strong> Turquoise marks the "
-        "control loop only: consistency sensor &#8594; controller &#8594; dilution-water valve.</div>"
+        "variability. <strong>Step 8 is where control fights it.</strong> Amber marks the "
+        "target and the Step 8 control step. On the piping and instrumentation diagram in "
+        "the Dynamics &amp; Control section, cyan dashed lines mark the feedback signals: "
+        "consistency sensor &#8594; controller &#8594; dilution-water valve.</div>"
     )
 
     _stat_cards = ""
@@ -1046,6 +1077,15 @@ def _(
     ]
     if mode_radio.value == "Manual":
         _side_items.append(valve_slider)
+        _fw_ss = (float(fs_slider.value)
+                  * (float(cin_slider.value) - float(csp_slider.value))
+                  / float(csp_slider.value))
+        _side_items.append(mo.Html(
+            "<div style='color:#94A3B8;font-size:0.9em'>Steady-state valve opening for "
+            "the current inputs: <span style='color:#F8FAFC;font-weight:700'>"
+            f"{_fw_ss / 350 * 100:.1f}%</span> ({_fw_ss:.1f} litres per minute of water). "
+            "Set the valve there to start the run exactly at steady state.</div>"
+        ))
     else:
         _side_items += [
             _group_heading("Controller tuning"),
@@ -1138,10 +1178,12 @@ def _(
         ### The Step 8 loop, drawn as a piping and instrumentation diagram
 
         The same loop the simulator runs, drawn the way a mill engineer would sketch it.
-        Follow the dashed turquoise line: the transmitter (CT) reports the consistency to
-        the controller (CIC), and the controller moves the water valve (FCV). The gap
-        between the chest and the transmitter is the dead time \u03b8 \u2014 stock travelling
-        down the pipe \u2014 and the chest volume V is what makes the response slow.
+        Follow the dashed cyan line: the transmitter (CT) reports the consistency to
+        the controller (CIC), and the controller moves the water valve (FCV). The pipe
+        carries the outflow Fout at the chest consistency C(t); by the time that stock
+        reaches the transmitter it is C(t \u2212 \u03b8) \u2014 the gap between the chest and the
+        transmitter is the dead time \u03b8, stock travelling down the pipe \u2014 and the
+        chest volume V is what makes the response slow.
         """
     )
     pid_html = (
@@ -1149,7 +1191,7 @@ def _(
         "<svg viewBox='0 0 760 300' width='100%' font-family='sans-serif'>"
         # thick stock in
         "<text x='8' y='140' fill='#E2E8F0' font-size='13' font-weight='700'>Thick stock</text>"
-        "<text x='8' y='160' fill='#94A3B8' font-size='12'>Fs, Cin \u2248 8%</text>"
+        "<text x='8' y='160' fill='#94A3B8' font-size='12'>Fs, Cin &#8776; 8%</text>"
         "<line x1='105' y1='150' x2='245' y2='150' stroke='#22C55E' stroke-width='3'/>"
         "<polygon points='245,150 233,144 233,156' fill='#22C55E'/>"
         # chest
@@ -1171,10 +1213,11 @@ def _(
         # outlet to machine chest
         "<line x1='430' y1='170' x2='742' y2='170' stroke='#22C55E' stroke-width='3'/>"
         "<polygon points='742,170 730,164 730,176' fill='#22C55E'/>"
+        "<text x='498' y='156' fill='#94A3B8' font-size='11' text-anchor='middle'>Fout, C(t)</text>"
         "<text x='742' y='196' fill='#E2E8F0' font-size='12' text-anchor='end'>to machine chest \u2014 3.0%</text>"
         # dead time bracket
         "<line x1='452' y1='188' x2='580' y2='188' stroke='#F59E0B' stroke-width='1.5' stroke-dasharray='5 4'/>"
-        "<text x='516' y='208' fill='#F59E0B' font-size='12' text-anchor='middle'>\u03b8 \u2014 dead time (pipe travel)</text>"
+        "<text x='516' y='208' fill='#F59E0B' font-size='12' text-anchor='middle'>&#952; &#8212; dead time (pipe travel)</text>"
         # CT on the outlet line
         "<circle cx='600' cy='170' r='17' fill='#1E293B' stroke='#22D3EE' stroke-width='2'/>"
         "<text x='600' y='175' fill='#F8FAFC' font-size='12' font-weight='700' text-anchor='middle'>CT</text>"
