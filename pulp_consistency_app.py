@@ -215,6 +215,21 @@ def _(mo):
     v0_slider = mo.ui.slider(1200, 3000, step=100, value=2000,
                              label="Starting chest volume (litres) — a fuller chest responds more slowly")
 
+    step_radio = mo.ui.radio(
+        options={
+            "1. Recycled paper receiving": "1",
+            "2. Hydrapulper": "2",
+            "3. High-density cleaning": "3",
+            "4. Pressure screening": "4",
+            "5. Low-density cleaning": "5",
+            "6. Thickener / washer": "6",
+            "7. Blending / stock chest": "7",
+            "8. Dilution and consistency control": "8",
+            "9. Machine chest and paper machine": "9",
+        },
+        value="8. Dilution and consistency control",
+        label="Explore the mill — choose a step and the diagram and explanation panel below will update",
+    )
     q1 = mo.ui.radio(
         options={
             "The controller believes the stock is too thin, so it reduces the dilution water, and the true consistency rises above the setpoint while the displayed value still looks correct": "bias_up",
@@ -271,7 +286,7 @@ def _(mo):
     )
     return (
         cin_slider, controller_dropdown, csp_slider, fs_slider, kc_slider,
-        mode_radio, q1, q2, q3, q4, q5, q6, scenario_dropdown, sigma_slider,
+        mode_radio, q1, q2, q3, q4, q5, q6, scenario_dropdown, sigma_slider, step_radio,
         td_slider, theta_slider, ti_slider, v0_slider, valve_slider,
     )
 
@@ -428,73 +443,142 @@ def _(q1, q2, q3, q4, q5, q6):
 def _(
     cin_slider, controller_dropdown, csp_slider, fig1, fig2, fig3, fs_slider,
     interpretation_md, kc_slider, metrics_md, mo, mode_radio, q1, q2, q3, q4,
-    q5, q6, quiz_feedback, scenario_dropdown, sigma_slider, td_slider,
+    q5, q6, quiz_feedback, scenario_dropdown, sigma_slider, step_radio, td_slider,
     theta_slider, ti_slider, v0_slider, valve_slider,
 ):
+    _sel = step_radio.value or "8"
     _steps = [
-        ("1", "Recycled paper receiving", "in bales, ~14% at the pulper", False),
-        ("2", "Hydrapulper", "tears bales apart, ~14%", False),
-        ("3", "High-density cleaning", "heavy rejects out", False),
-        ("4", "Pressure screening", "diluted to ~5–6%", False),
-        ("5", "Low-density cleaning", "fine dirt out", False),
-        ("6", "Thickener / washer", "back up to ~8%", False),
-        ("7", "Blending / stock chest", "level changes here", False),
-        ("8", "Dilution + consistency control", "CONTROLLED TO 3.0%", True),
-        ("9", "Machine chest + paper machine", "steady 3.0% feed", False),
+        ("1", "Recycled paper receiving", "in bales", "— (dry bales)",
+         "Old boxes, office paper, and newsprint arrive in bales containing plastic, tape, and metal. Sorting here stops the worst contaminants before they can damage equipment downstream.",
+         "If skipped", "Damage and jams later \u2014 a problem no controller can fix."),
+        ("2", "Hydrapulper", "tears bales apart", "~14%",
+         "A large tank with a powerful rotor tears the bales apart in water into individual fibres. It works best thick, around 12\u201315 percent consistency, because fibre-on-fibre friction helps pull the paper apart.",
+         "Key idea", "Consistency means percentage of fibre by weight \u2014 14 percent means 14 units of fibre in every 100 units of slurry. Thick is good for pulping but impossible to pump far or form into paper, so dilution from this point on is unavoidable."),
+        ("3", "High-density cleaning", "heavy rejects out", "~5\u20136% after dilution",
+         "The thick stock is spun in a cyclone. Heavy material (staples, sand, glass) is thrown outward and rejected; the fibre stays.",
+         "If skipped", "Heavy debris wears pumps, plugs screens, and puts holes in the finished sheet."),
+        ("4", "Pressure screening", "diluted to ~5\u20136%", "~5\u20136%",
+         "Stock, diluted so it can flow through fine slots, passes a slotted basket. Good fibres pass; large flakes, plastic, and un-pulped bundles are rejected for re-processing.",
+         "If skipped", "Lumps reach the paper machine \u2014 poor sheet formation and sheet breaks."),
+        ("5", "Low-density cleaning", "fine dirt out", "~5\u20136%",
+         "A second set of smaller cyclones at lower consistency removes fine sand and dirt the screens missed. Recycled fibre is especially dirty, so mills need both cleaning stages.",
+         "Control link", "Cleaner rejects change the flow arriving downstream. Anything upstream that changes what arrives at the chest is called a disturbance \u2014 the reason control is needed at all."),
+        ("6", "Thickener / washer", "back up to ~8%", "~8%",
+         "A rotating drum removes water (with dissolved ink and ash), raising consistency back up to about 8 percent. The mill can then store concentrated stock and dilute it deliberately in the next step, instead of accepting whatever consistency upstream happens to deliver.",
+         "Key idea", "Consistency does not only go down. Thickening is what gives the controller room to act."),
+        ("7", "Blending / stock chest", "level changes here", "~8%",
+         "A large agitated tank holding hours of stock. It smooths out the variability between recycled bales and feeds the rest of the mill steadily.",
+         "Dynamics link", "The agitator justifies the perfect mixing assumption \u2014 consistency is the same everywhere in the chest. The chest volume is also why the process is slow: the larger the volume, the slower consistency responds to any change in water flow. When inflow and outflow differ, the level \u2014 and therefore the volume and the response speed \u2014 changes."),
+        ("8", "Dilution + consistency control", "CONTROLLED TO 3.0%", "3.0% (controlled)",
+         "Thick stock (about 8 percent) leaves the chest and dilution water is added through a control valve to reach the target of 3.0 percent. A consistency sensor in the pipe after the mixing point measures the result and reports it to the controller.",
+         "The loop, in plain words", "Measure the consistency, compare it with the 3.0 percent setpoint \u2014 if it is too thick, open the water valve more; if too thin, close it \u2014 then measure again. This repeating cycle is feedback control, and it is the subject of the rest of this site. If uncontrolled, every change in bale quality, cleaning, and thickening upstream passes straight through to the paper machine."),
+        ("9", "Machine chest + paper machine", "steady 3.0% feed", "3.0%",
+         "Holds the finished 3.0 percent stock and feeds the paper machine steadily, buffering it against short upsets.",
+         "If consistency is wrong here", "Too thick gives a heavy, uneven sheet and sheet breaks. Too thin gives a weak sheet, wastes fibre, and forces the machine to remove excess water."),
     ]
     _boxes = ""
-    for _num, _name, _note, _hl in _steps:
-        _border = "#D97706" if _hl else "#0F766E"
-        _bg = "#FFFBEB" if _hl else "#F0FDF9"
-        _weight = "700" if _hl else "600"
+    for _key, _name, _note, _cons, _why, _elabel, _extra in _steps:
+        _is_sel = _key == _sel
+        _is_ctrl = _key == "8"
+        _border = "#D97706" if (_is_sel or _is_ctrl) else "#0F766E"
+        _bw = "4px" if _is_sel else ("2.5px" if _is_ctrl else "2px")
+        _bg = "#FFFBEB" if _is_sel else ("#FFF7ED" if _is_ctrl else "#F0FDF9")
+        _shadow = "box-shadow:0 4px 14px rgba(217,119,6,0.4);transform:scale(1.05);" if _is_sel else ""
         _boxes += (
-            f"<div style='flex:1 1 118px;border:2.5px solid {_border};background:{_bg};"
-            f"border-radius:8px;padding:8px 6px;text-align:center'>"
-            f"<div style='color:#64748B;font-size:0.8em'>Step {_num}</div>"
-            f"<div style='color:#1B2A4A;font-weight:{_weight};font-size:0.92em'>{_name}</div>"
+            f"<div style='flex:1 1 118px;border:{_bw} solid {_border};background:{_bg};"
+            f"border-radius:8px;padding:8px 6px;text-align:center;{_shadow}'>"
+            f"<div style='color:#64748B;font-size:0.8em'>Step {_key}</div>"
+            f"<div style='color:#1B2A4A;font-weight:700;font-size:0.92em'>{_name}</div>"
             f"<div style='color:#64748B;font-size:0.8em'>{_note}</div></div>"
-            + ("<div style='align-self:center;color:#1B2A4A;font-size:1.2em'>&#8594;</div>" if _num != "9" else "")
+            + ("<div style='align-self:center;color:#1B2A4A;font-size:1.2em'>&#8594;</div>" if _key != "9" else "")
         )
     flow_html = (
         "<div style='border:1px solid #E2E8F0;border-radius:10px;padding:14px;background:white'>"
         "<div style='background:#F1F5F9;border-radius:6px;padding:8px 12px;color:#115E59;"
         "font-weight:700;margin-bottom:10px'>Consistency trajectory: about 14% at the pulper &#8594; "
-        "5–6% for screening &#8594; back up to about 8% after the thickener &#8594; "
+        "5\u20136% for screening &#8594; back up to about 8% after the thickener &#8594; "
         "<span style='color:#D97706'>controlled to 3.0% at Step 8</span> &#8594; paper machine</div>"
         f"<div style='display:flex;flex-wrap:wrap;gap:4px;align-items:stretch'>{_boxes}</div>"
-        "<div style='margin-top:10px;color:#1B2A4A'>Everything before Step 8 creates variability. "
-        "<strong>Step 8 is where control fights it.</strong> Amber marks the control loop only: "
-        "consistency sensor &#8594; controller &#8594; dilution-water valve.</div></div>"
+        "<div style='margin-top:10px;color:#64748B;font-size:0.92em'>The step you selected above is "
+        "highlighted in amber on the diagram, and explained in the panel directly below. "
+        "Step 8 always carries an amber border because it is the control step.</div></div>"
+    )
+    _sel_step = next(_s for _s in _steps if _s[0] == _sel)
+    detail_html = (
+        "<div style='border:1px solid #E2E8F0;border-left:6px solid #D97706;border-radius:10px;"
+        "padding:16px 20px;background:#FFFBEB'>"
+        f"<div style='color:#64748B;font-size:0.85em;font-weight:700;letter-spacing:1px'>STEP {_sel_step[0]} OF 9</div>"
+        f"<div style='color:#1B2A4A;font-size:1.35em;font-weight:800;margin:2px 0 6px'>{_sel_step[1]}</div>"
+        f"<div style='display:inline-block;background:#1B2A4A;color:white;border-radius:999px;"
+        f"padding:3px 12px;font-size:0.9em;margin-bottom:10px'>Consistency here: {_sel_step[3]}</div>"
+        f"<p style='color:#1B2A4A;margin:0 0 8px'><strong>Why it is needed:</strong> {_sel_step[4]}</p>"
+        f"<p style='color:#1B2A4A;margin:0'><strong>{_sel_step[5]}:</strong> {_sel_step[6]}</p></div>"
+    )
+    overview_md = mo.md(
+        """
+        **The whole line at a glance**
+
+        | Step | What it does | Consistency |
+        |---|---|---|
+        | 1. Recycled paper receiving | Sorts bales and removes worst contaminants | \u2014 (dry bales) |
+        | 2. Hydrapulper | Tears bales apart into individual fibres | ~14% |
+        | 3. High-density cleaning | Cyclone throws out heavy debris | ~5\u20136% |
+        | 4. Pressure screening | Slotted basket rejects lumps and plastic | ~5\u20136% |
+        | 5. Low-density cleaning | Small cyclones remove fine sand and dirt | ~5\u20136% |
+        | 6. Thickener / washer | Drum removes water and thickens stock | ~8% |
+        | 7. Blending / stock chest | Agitated tank smooths bale variability | ~8% |
+        | 8. Dilution and consistency control | Adds water to hit the target exactly | 3.0% |
+        | 9. Machine chest and paper machine | Buffers and feeds the paper machine | 3.0% |
+        """
+    )
+    takeaway_html = (
+        "<div style='border-left:6px solid #0F766E;background:#F0FDF9;border-radius:8px;"
+        "padding:12px 18px;color:#1B2A4A;font-size:1.05em'>Everything before Step 8 creates "
+        "variability. <strong>Step 8 is where control fights it.</strong> Amber marks the "
+        "control loop only: consistency sensor &#8594; controller &#8594; dilution-water valve.</div>"
     )
 
-    header = mo.md(
+    _stat_cards = ""
+    for _big, _lab, _col in [
+        ("14%", "consistency at the pulper", "#1B2A4A"),
+        ("8%", "thick stock from the thickener", "#1B2A4A"),
+        ("3.0%", "controlled target to the paper machine", "#D97706"),
+    ]:
+        _stat_cards += (
+            f"<div style='background:white;border-radius:10px;padding:14px 18px;flex:1 1 180px'>"
+            f"<div style='color:{_col};font-size:1.9em;font-weight:800;line-height:1.1'>{_big}</div>"
+            f"<div style='color:#64748B'>{_lab}</div></div>"
+        )
+    header_hero = mo.Html(
+        "<div style='background:linear-gradient(120deg,#1B2A4A 0%,#173F5F 55%,#0F766E 100%);"
+        "padding:34px 30px 28px;border-radius:12px;color:white'>"
+        "<div style='font-size:0.85em;letter-spacing:2px;color:#FBBF24;font-weight:700'>"
+        "PROCESS DYNAMICS &amp; CONTROL \u00b7 RECYCLED PAPER MILL</div>"
+        "<h1 style='color:white;margin:10px 0 6px;font-size:2.6em;font-weight:800;line-height:1.1'>"
+        "Pulp Consistency Control</h1>"
+        "<p style='color:#E2E8F0;margin:0 0 22px;font-size:1.18em;max-width:660px'>"
+        "How a recycled paper mill holds stock at exactly 3% \u2014 and what happens when it can\u2019t</p>"
+        f"<div style='display:flex;flex-wrap:wrap;gap:12px'>{_stat_cards}</div></div>"
+    )
+    header_intro = mo.md(
         """
-        <div style="background:#1B2A4A;padding:26px 28px;border-radius:10px;color:white">
-        <h1 style="color:white;margin:0;font-size:2.3em;font-weight:800;line-height:1.15">Pulp Consistency Control</h1>
-        <p style="color:#CBD5E1;margin:8px 0 0 0;font-size:1.15em">Process dynamics and feedback control in a recycled paper mill — explained from the beginning, with a simulator you can run yourself</p>
-        </div>
-
         Recycled paper does not arrive at a paper machine ready to use. It arrives in bales,
         is torn apart in water, cleaned, screened, thickened, stored, and finally diluted to
-        exactly the right thickness — its **consistency** — before it can become paper again.
+        exactly the right thickness \u2014 its **consistency** \u2014 before it can become paper again.
         This site follows that journey, builds a simple mathematical model of the most
         important control loop in it, and then lets you operate that loop yourself: first by
         hand, then with an automatic controller you tune.
 
-        **How to use this site.** Tab 1 teaches and simulates, in order — nothing in it needs
-        knowledge from later sections. Tab 2 is a short practice quiz about what goes wrong
-        in real mills. Tab 3 shows all of the code, side by side with the concepts and
-        formulas it implements.
-
-        **Contents of this tab:** 1. What is consistency? · 2. Process overview ·
-        3. Why control is needed · 4. The model · 5. Interactive simulator · 6. Results ·
-        7. Summary
+        **How to use this site \u2014 four tabs, in order.** The **Learn** tab (this one) teaches
+        the process and the model, assuming no prior knowledge. The **Simulate** tab puts the
+        loop in your hands, with live results. The **Practice** tab is a short quiz about what
+        goes wrong in real mills. The **Code \u2194 Concepts** tab shows all of the code, side by
+        side with the concepts and formulas it implements.
         """
     )
 
     primer1 = mo.md(
         r"""
-        ## 1. What is consistency?
 
         **Consistency is the percentage of solid fibre in a mixture of fibre and water, by weight.**
         That mixture is called **stock** (or slurry). If a sample of stock weighs 100 units and
@@ -526,90 +610,17 @@ def _(
 
     diagram_intro = mo.md(
         """
-        ## 2. Process overview — the recycled fibre line
-
         The diagram below shows the whole line from bales to paper machine. Read it left to
-        right. Step 8, highlighted with an amber border, is the dilution and consistency
-        control step — the one unit this site models and simulates. Under the diagram, each
-        step is explained in a few sentences: what it does, why the process cannot do without
-        it, and what goes wrong if it is skipped or misbehaves.
-        """
-    )
-
-    snippets = mo.md(
-        """
-        **1. Recycled paper receiving and conveyor**
-        Why it is needed: Old boxes, office paper, and newsprint arrive in bales containing
-        plastic, tape, and metal. Sorting here stops the worst contaminants before they can
-        damage equipment downstream.
-        If skipped: Damage and jams later — a problem no controller can fix.
-
-        **2. Hydrapulper — consistency is high here (about 14 percent)**
-        Why it is needed: A large tank with a powerful rotor tears the bales apart in water
-        into individual fibres. It works best thick, around 12–15 percent consistency, because
-        fibre-on-fibre friction helps pull the paper apart.
-        Key idea: Consistency means percentage of fibre by weight — 14 percent means 14 units
-        of fibre in every 100 units of slurry. Thick is good for pulping but impossible to
-        pump far or form into paper, so dilution from this point on is unavoidable.
-
-        **3. High-density cleaning**
-        Why it is needed: The thick stock is spun in a cyclone. Heavy material (staples, sand,
-        glass) is thrown outward and rejected; the fibre stays.
-        If skipped: Heavy debris wears pumps, plugs screens, and puts holes in the finished sheet.
-
-        **4. Pressure screening**
-        Why it is needed: Stock, now diluted to about 5–6 percent so it can flow through fine
-        slots, passes a slotted basket. Good fibres pass; large flakes, plastic, and un-pulped
-        bundles are rejected for re-processing.
-        If skipped: Lumps reach the paper machine — poor sheet formation and sheet breaks.
-
-        **5. Low-density (forward) cleaning**
-        Why it is needed: A second set of smaller cyclones at lower consistency removes fine
-        sand and dirt the screens missed. Recycled fibre is especially dirty, so mills need
-        both cleaning stages.
-        Control link: Cleaner rejects change the flow arriving downstream. Anything upstream
-        that changes what arrives at the chest is called a **disturbance** — the first control
-        word of this site, and the reason control is needed at all.
-
-        **6. Thickener / washer**
-        Why it is needed: A rotating drum removes water (with dissolved ink and ash), raising
-        consistency back up to about 8 percent. The mill can then store concentrated stock and
-        dilute it *deliberately* in the next step, instead of accepting whatever consistency
-        upstream happens to deliver.
-        Key idea: Consistency does not only go down. Thickening is what gives the controller
-        room to act.
-
-        **7. Blending / stock chest — the level changes here**
-        Why it is needed: A large agitated tank holding hours of stock. It smooths out the
-        variability between recycled bales and feeds the rest of the mill steadily.
-        Dynamics link: The agitator justifies the *perfect mixing* assumption — consistency is
-        the same everywhere in the chest. The chest volume is also why the process is slow:
-        the larger the volume in the chest, the slower consistency responds to any change in
-        water flow. When inflow and outflow differ, the level — and therefore the volume and
-        the response speed — changes.
-
-        **8. Dilution and consistency control — the highlighted step**
-        Why it is needed: Thick stock (about 8 percent) leaves the chest and dilution water is
-        added through a control valve to reach the target of 3.0 percent. A consistency sensor
-        in the pipe after the mixing point measures the result and reports it to the controller.
-        The loop, in plain words: *Measure the consistency, compare it with the 3.0 percent
-        setpoint — if it is too thick, open the water valve more; if too thin, close it — then
-        measure again.* This repeating cycle is feedback control, and it is the subject of the
-        rest of this site.
-        If uncontrolled: Every change in bale quality, cleaning, and thickening upstream
-        passes straight through to the paper machine.
-
-        **9. Machine chest and paper machine**
-        Why it is needed: Holds the finished 3.0 percent stock and feeds the paper machine
-        steadily, buffering it against short upsets.
-        If consistency is wrong here: Too thick gives a heavy, uneven sheet and sheet breaks.
-        Too thin gives a weak sheet, wastes fibre, and forces the machine to remove excess water.
+        right. **Choose a step with the selector above the diagram** \u2014 the diagram highlights
+        your step, and the panel underneath explains it: what it does, why the process cannot
+        do without it, and what goes wrong if it is skipped or misbehaves. Step 8, dilution
+        and consistency control, is the one unit this site models and simulates \u2014 it is
+        selected for you to start with.
         """
     )
 
     primer2 = mo.md(
         r"""
-        ## 3. Why control is needed — and what feedback control is
 
         Imagine a bale of unusually thick recycled paper reaches the pulper. Everything
         downstream of it is a little thicker than usual, including the stock arriving at
@@ -650,7 +661,6 @@ def _(
 
     model_md = mo.md(
         r"""
-        ## 4. The model
 
         We model only the highlighted step: thick stock from the chest is diluted with water
         and mixed, and the mixed consistency is controlled to the setpoint. The pulper's
@@ -761,7 +771,6 @@ def _(
 
     sim_intro = mo.md(
         """
-        ## 5. Interactive simulator
 
         Every run lasts 60 minutes of process time and starts at steady state at the
         setpoint. At **5 minutes**, the event you choose below happens — a setpoint change,
@@ -782,7 +791,6 @@ def _(
 
     results_intro = mo.md(
         """
-        ## 6. Results
 
         Three plots share the same time axis. The first shows the consistency: the true value
         (teal), what the sensor reports (thin grey — delayed and noisy, and the only thing
@@ -795,7 +803,6 @@ def _(
 
     summary_md = mo.md(
         """
-        ## 7. Summary — what you should now be able to explain
 
         - **Consistency** is the percentage of fibre by weight in the stock. A recycled line
           starts near 14 percent at the pulper because thick stock pulps well, and must finish
@@ -813,8 +820,8 @@ def _(
           but amplifies noise. Choosing and tuning among them is the engineering judgement
           the Practice tab tests — against failures that really happen in mills.
 
-        *Next: Tab 2 — Practice: What Can Go Wrong. Then Tab 3 — Code ↔ Concepts, where every
-        formula on this page is matched to the code that computes it.*
+        *Next: the Practice tab (What Can Go Wrong), and then the Code \u2194 Concepts tab, where every
+        formula from the Learn tab is matched to the code that computes it.*
         """
     )
 
@@ -826,11 +833,73 @@ def _(
         ]
     )
 
-    tab1 = mo.vstack(
+    def _banner(num, title, sub=""):
+        return mo.Html(
+            "<div style='background:#1B2A4A;border-radius:8px;padding:12px 18px;"
+            "margin:22px 0 6px;display:flex;align-items:center;gap:16px'>"
+            f"<div style='color:#5EEAD4;font-size:2em;font-weight:800;line-height:1'>{num}</div>"
+            f"<div><div style='color:white;font-size:1.3em;font-weight:700'>{title}</div>"
+            f"<div style='color:#CBD5E1;font-size:0.92em'>{sub}</div></div></div>"
+        )
+
+    key_idea_html = mo.Html(
+        "<div style='border-left:6px solid #0F766E;background:#F0FDF9;border-radius:8px;"
+        "padding:12px 18px;color:#1B2A4A;flex:1 1 300px'><strong>Key idea:</strong> thick stock "
+        "pulps and stores well, but only thin, steady stock makes good paper. The whole line "
+        "exists to go from about 14 percent down to a held 3.0 percent.</div>"
+    )
+    numbers_html = mo.Html(
+        "<div style='border-left:6px solid #1B2A4A;background:#F1F5F9;border-radius:8px;"
+        "padding:12px 18px;color:#1B2A4A;flex:1 1 300px'><strong>By the numbers:</strong> at the "
+        "starting point of the model, 100 litres per minute of 8 percent stock needs about "
+        "167 litres per minute of dilution water to become 3.0 percent stock. Section 4 shows "
+        "where that number comes from.</div>"
+    )
+    learn_callout = mo.Html(
+        "<div style='border:2px solid #0F766E;border-radius:10px;padding:18px 22px;"
+        "background:white;color:#1B2A4A;margin-top:20px'>"
+        "<div style='font-size:1.2em;font-weight:800;margin-bottom:4px'>You have the whole picture \u2014 now run it</div>"
+        "Open the <strong>Simulate</strong> tab at the top of this page. Start in Manual mode "
+        "and try to hold 3.0 percent yourself after the 5-minute event; you will feel the lag "
+        "and the dead time that Sections 3 and 4 described. Then hand the valve to the "
+        "automatic controller and tune it.</div>"
+    )
+    sim_banner = mo.Html(
+        "<div style='background:linear-gradient(120deg,#1B2A4A 0%,#173F5F 60%,#0F766E 100%);"
+        "padding:26px 28px;border-radius:12px;color:white'>"
+        "<h1 style='color:white;margin:0;font-size:2.1em;font-weight:800'>Simulate \u2014 Run the Loop Yourself</h1>"
+        "<p style='color:#CBD5E1;margin:8px 0 0 0;font-size:1.08em'>You are the operator of the "
+        "Step 8 dilution loop from the Learn tab. Every run starts at a steady 3.0 percent, "
+        "and something happens at 5 minutes. Your job: keep the consistency at the setpoint.</p></div>"
+    )
+
+    tab_learn = mo.vstack(
         [
-            header, primer1, diagram_intro, mo.Html(flow_html), snippets, primer2,
-            model_md, sim_intro, controls_block, results_intro, fig1, fig2, fig3,
-            mo.md(metrics_md), mo.md(interpretation_md), summary_md,
+            header_hero, header_intro,
+            _banner("1", "What is consistency?", "The one property this whole site is about"),
+            primer1,
+            mo.hstack([key_idea_html, numbers_html], widths="equal"),
+            _banner("2", "Process overview \u2014 the recycled fibre line", "Click a step: the diagram and the explanation move together"),
+            diagram_intro, step_radio, mo.Html(flow_html), mo.Html(detail_html),
+            overview_md, mo.Html(takeaway_html),
+            _banner("3", "Why control is needed \u2014 and what feedback control is", "Measure, compare, correct, repeat"),
+            primer2,
+            _banner("4", "The model", "Two balances, one measurement, one controller"),
+            model_md,
+            learn_callout,
+        ]
+    )
+
+    tab_sim = mo.vstack(
+        [
+            sim_banner,
+            _banner("5", "Interactive simulator", "Manual first \u2014 feel the lag \u2014 then automatic"),
+            sim_intro, controls_block,
+            _banner("6", "Results", "Three plots, four measures, one story"),
+            results_intro, fig1, fig2, fig3,
+            mo.md(metrics_md), mo.md(interpretation_md),
+            _banner("7", "Summary \u2014 what you should now be able to explain", "If these feel clear, the Practice tab is next"),
+            summary_md,
         ]
     )
 
@@ -845,7 +914,7 @@ def _(
     tab2 = mo.vstack([practice_intro, q1, q2, q3, q4, q5, q6, mo.md(quiz_feedback)])
 
     steady_code = (
-        "# Starting condition: steady state at the setpoint (Tab 1, section 4)\n"
+        "# Starting condition: steady state at the setpoint (Learn tab, section 4)\n"
         "# C = Fs * Cin / (Fs + Fw)  =>  Fw = Fs * (Cin - Csp) / Csp\n"
         "Fw_bias = Fs * (Cin_base - Csp) / Csp   # 100 * (8 - 3) / 3 = 166.7 L/min\n"
         "Fout_base = Fs + Fw_bias               # outflow = total inflow at steady state"
@@ -875,7 +944,7 @@ def _(
         "Fw = clip(Fw, 0.0, 350.0)                   # valve limits, litres per minute"
     )
     metrics_code = (
-        "# Performance measures (Tab 1, section 6)\n"
+        "# Performance measures (Learn tab, section 6)\n"
         "iae = sum(abs(Csp - C)) * dt                # integral of absolute error\n"
         "sse = mean(Csp[-200:] - C[-200:])           # steady-state error, final 10 min\n"
         "# settling: last time the consistency is more than 0.1 points from the\n"
@@ -886,12 +955,12 @@ def _(
         """
         <div style="background:#1B2A4A;padding:20px 24px;border-radius:10px;color:white">
         <h1 style="color:white;margin:0;font-size:2em;font-weight:800">Code ↔ Concepts</h1>
-        <p style="color:#CBD5E1;margin:8px 0 0 0">Every formula on Tab 1, matched to the code that computes it. The excerpts below are the actual logic of the simulator on Tab 1, shortened only by removing plotting and user-interface lines.</p>
+        <p style="color:#CBD5E1;margin:8px 0 0 0">Every formula from the Learn tab, matched to the code that computes it. The excerpts below are the actual logic of the simulator on the Simulate tab, shortened only by removing plotting and user-interface lines.</p>
         </div>
 
         ## Mapping table — concept, formula, code block
 
-        | Concept (Tab 1 section) | Formula | Code block |
+        | Concept (Learn tab section) | Formula | Code block |
         |---|---|---|
         | Steady-state dilution (Section 4) | C = Fs × Cin / (Fs + Fw) | Block 1 — starting condition |
         | Total balance (Section 4) | dV/dt = Fs + Fw − Fout | Block 2 — the balances |
@@ -951,9 +1020,10 @@ def _(
 
     tabs = mo.ui.tabs(
         {
-            "Learn & Simulate": tab1,
+            "Learn": tab_learn,
+            "Simulate": tab_sim,
             "Practice: What Can Go Wrong": tab2,
-            "Code ↔ Concepts": tab3,
+            "Code \u2194 Concepts": tab3,
         }
     )
     return (tabs,)
