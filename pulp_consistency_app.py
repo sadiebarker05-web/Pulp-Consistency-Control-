@@ -593,12 +593,6 @@ def _(
         from 14 percent down to a steady 3.0 percent, and *holding* it there while everything
         upstream keeps changing, is the control problem this site is about. The 3.0 percent
         figure is this mill's design target, used throughout the site for teaching.
-
-        > **Glossary — words used in this section**
-        > - **Consistency** — the percentage of fibre by weight in the stock.
-        > - **Stock / slurry** — the mixture of fibre and water flowing through the mill.
-        > - **Fibre** — the tiny strands of cellulose that paper is made from.
-        > - **Dilution** — adding water to stock in order to lower its consistency.
         """
     )
 
@@ -637,20 +631,45 @@ def _(
         **disturbance** is any change the controller did not cause: a thicker bale, a change
         in stock flow, a surge in demand from the paper machine.
 
-        > **Glossary — words used in this section**
-        > - **Setpoint** — the value you want: 3.0 percent consistency.
-        > - **Measured value** — what the sensor reports. The controller only ever sees this.
-        > - **Error** — setpoint minus measured value.
-        > - **Controlled variable** — the quantity being held at its setpoint: consistency.
-        > - **Manipulated variable** — the quantity the controller adjusts: dilution-water flow.
-        > - **Disturbance** — an outside change that pushes the controlled variable off target.
-        > - **Feedback** — using the measurement of the result to decide the next action.
-
         **Manual first, then automatic.** In the simulator you will first *be* the controller:
         manual mode gives you the valve and nothing else, and you will feel how long the
         process takes to answer — that delay is the heart of process dynamics. Only then does
         it make sense to hand the job to an automatic controller and tune it.
         """
+    )
+
+    def _key_terms_box(terms):
+        _rows = "".join(
+            f"<p style='margin:0 0 9px;color:#334155'><strong style='color:#1B2A4A'>{_t}</strong>"
+            f" \u2014 {_d}</p>"
+            for _t, _d in terms
+        )
+        return mo.Html(
+            "<div style='background:#F1F5F9;border:1px solid #E2E8F0;"
+            "border-top:6px solid #1B2A4A;border-radius:10px;padding:16px 18px'>"
+            "<div style='color:#1B2A4A;font-weight:800;font-size:1.08em;"
+            "margin-bottom:10px'>Key terms</div>"
+            f"{_rows}</div>"
+        )
+
+    glossary1_box = _key_terms_box(
+        [
+            ("Consistency", "the percentage of fibre by weight in the stock."),
+            ("Stock / slurry", "the mixture of fibre and water flowing through the mill."),
+            ("Fibre", "the tiny strands of cellulose that paper is made from."),
+            ("Dilution", "adding water to stock in order to lower its consistency."),
+        ]
+    )
+    glossary2_box = _key_terms_box(
+        [
+            ("Setpoint", "the value you want: 3.0 percent consistency."),
+            ("Measured value", "what the sensor reports. The controller only ever sees this."),
+            ("Error", "setpoint minus measured value."),
+            ("Controlled variable", "the quantity being held at its setpoint: consistency."),
+            ("Manipulated variable", "the quantity the controller adjusts: dilution-water flow."),
+            ("Disturbance", "an outside change that pushes the controlled variable off target."),
+            ("Feedback", "using the measurement of the result to decide the next action."),
+        ]
     )
 
     model_md = mo.md(
@@ -819,10 +838,28 @@ def _(
         """
     )
 
-    controls_block = mo.vstack(
+    def _group_heading(text):
+        return mo.Html(
+            "<div style='color:#1B2A4A;font-weight:800;font-size:0.95em;"
+            "letter-spacing:1px;text-transform:uppercase;"
+            "border-bottom:2px solid #0F766E;padding-bottom:4px;"
+            f"margin:14px 0 2px'>{text}</div>"
+        )
+
+    sidebar = mo.vstack(
         [
-            mode_radio, valve_slider, controller_dropdown, scenario_dropdown,
-            csp_slider, kc_slider, ti_slider, td_slider, cin_slider, fs_slider,
+            mo.Html(
+                "<div style='color:#1B2A4A;font-weight:800;font-size:1.15em'>Controls</div>"
+                "<div style='color:#64748B;font-size:0.92em'>Move a slider and watch the "
+                "plots beside it change.</div>"
+            ),
+            _group_heading("Mode"),
+            mode_radio, valve_slider,
+            _group_heading("Controller tuning"),
+            controller_dropdown, csp_slider, kc_slider, ti_slider, td_slider,
+            _group_heading("Disturbance"),
+            scenario_dropdown, cin_slider, fs_slider,
+            _group_heading("Process"),
             theta_slider, sigma_slider, v0_slider,
         ]
     )
@@ -871,16 +908,24 @@ def _(
         [
             header_hero, header_intro,
             _banner("1", "What is consistency?", "The one property this whole site is about"),
-            primer1,
+            mo.hstack([primer1, glossary1_box], widths=[2, 1]),
             mo.hstack([key_idea_html, numbers_html], widths="equal"),
             _banner("2", "Process overview \u2014 the recycled fibre line", "Click a step: the diagram and the explanation move together"),
             diagram_intro, step_radio, mo.Html(flow_html), mo.Html(detail_html),
             overview_md, mo.Html(takeaway_html),
             _banner("3", "Why control is needed \u2014 and what feedback control is", "Measure, compare, correct, repeat"),
-            primer2,
+            mo.hstack([primer2, glossary2_box], widths=[2, 1]),
             _banner("4", "The model", "Two balances, one measurement, one controller"),
             model_md,
             learn_callout,
+        ]
+    )
+
+    results_main = mo.vstack(
+        [
+            _banner("6", "Results", "Three plots, four measures, one story"),
+            results_intro, fig1, fig2, fig3,
+            mo.md(metrics_md), mo.md(interpretation_md),
         ]
     )
 
@@ -888,10 +933,8 @@ def _(
         [
             sim_banner,
             _banner("5", "Interactive simulator", "Manual first \u2014 feel the lag \u2014 then automatic"),
-            sim_intro, controls_block,
-            _banner("6", "Results", "Three plots, four measures, one story"),
-            results_intro, fig1, fig2, fig3,
-            mo.md(metrics_md), mo.md(interpretation_md),
+            sim_intro,
+            mo.hstack([sidebar, results_main], widths=[1, 2], align="start"),
             _banner("7", "Summary \u2014 what you should now be able to explain", "If these feel clear, the Practice tab is next"),
             summary_md,
         ]
