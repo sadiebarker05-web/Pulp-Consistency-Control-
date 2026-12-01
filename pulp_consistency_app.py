@@ -252,14 +252,18 @@ def _(mo):
     )
     valve_slider = mo.ui.slider(0, 100, step=1, value=48,
                                 label="Water valve opening (%) — Manual mode only")
-    controller_dropdown = mo.ui.dropdown(
+    # Radio, not dropdown: Marimo's dropdown renders white with
+    # near-white text under the dark theme variables (unreadable), while
+    # radio labels follow the page text colours. Variable name kept so
+    # downstream cells are untouched.
+    controller_dropdown = mo.ui.radio(
         options=["Proportional only",
                  "Proportional + Integral",
                  "Proportional + Integral + Derivative"],
         value="Proportional + Integral",
         label="Controller type — Automatic mode only",
     )
-    scenario_dropdown = mo.ui.dropdown(
+    scenario_dropdown = mo.ui.radio(
         options=["No change (stay at setpoint)",
                  "Setpoint change at 5 min (+0.3%)",
                  "Bad bale: incoming consistency 8% to 10% at 5 min",
