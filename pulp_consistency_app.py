@@ -1231,21 +1231,45 @@ def _(
         </div>
         """
     )
-    def _q_block(_q, _qid):
+    # Each question gets its own framed box: a filled header bar with the
+    # question number and topic, the radio, its feedback banner, and a
+    # bottom cap — so the six questions read as separate cards.
+    _q_topics = {
+        "q1": "Sensor measurement",
+        "q2": "Valve saturation and windup",
+        "q3": "Disturbances",
+        "q4": "Dead time",
+        "q5": "Chest level and response speed",
+        "q6": "Derivative action and noise",
+    }
+
+    def _q_block(_q, _qid, _num):
+        _head = mo.Html(
+            "<div style='background:#16233B;border:1px solid #334155;border-bottom:none;"
+            "border-radius:10px 10px 0 0;padding:10px 16px;margin-top:24px'>"
+            f"<span style='color:#5EEAD4;font-weight:800;letter-spacing:1px'>QUESTION {_num}</span>"
+            f"<span style='color:#94A3B8'> &nbsp;\u00b7&nbsp; {_q_topics[_qid]}</span></div>"
+        )
+        _cap = mo.Html(
+            "<div style='border:1px solid #334155;border-top:none;border-radius:0 0 10px 10px;"
+            "height:8px;background:#0B1220'></div>"
+        )
+        _items = [_head, _q]
         if q_fb[_qid]:
-            return mo.vstack([_q, mo.Html(q_fb[_qid])])
-        return _q
+            _items.append(mo.Html(q_fb[_qid]))
+        _items.append(_cap)
+        return mo.vstack(_items, gap=0.25)
 
     _tab2_items = [practice_intro]
     if quiz_score:
         _tab2_items.append(mo.md(quiz_score))
     _tab2_items += [
-        _q_block(q1, "q1"), _q_block(q2, "q2"), _q_block(q3, "q3"),
-        _q_block(q4, "q4"), _q_block(q5, "q5"), _q_block(q6, "q6"),
+        _q_block(q1, "q1", 1), _q_block(q2, "q2", 2), _q_block(q3, "q3", 3),
+        _q_block(q4, "q4", 4), _q_block(q5, "q5", 5), _q_block(q6, "q6", 6),
     ]
     if quiz_score:
         _tab2_items.append(mo.md(quiz_score))
-    tab2 = mo.vstack(_tab2_items)
+    tab2 = mo.vstack(_tab2_items, gap=1.0)
 
     steady_code = (
         "# Starting condition: steady state at the setpoint (Dynamics & Control tab, section 4)\n"
