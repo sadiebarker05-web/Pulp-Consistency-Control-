@@ -664,7 +664,7 @@ def _(
             f"border-radius:8px;padding:8px 6px;text-align:center;{_shadow}'>"
             f"<div style='color:#94A3B8;font-size:0.8em'>Step {_key}</div>"
             f"<div style='color:#E2E8F0;font-weight:700;font-size:0.92em'>{_name}</div>"
-            f"<div style='color:#94A3B8;font-size:0.8em'>{_note}</div></div>"
+            f"<div style='color:{'#F59E0B' if _is_ctrl else '#94A3B8'};font-size:0.8em'>{_note}</div></div>"
             + ("<div style='align-self:center;color:#E2E8F0;font-size:1.2em'>&#8594;</div>" if _key != "9" else "")
         )
     flow_html = (
@@ -676,7 +676,7 @@ def _(
         f"<div style='display:flex;flex-wrap:wrap;gap:4px;align-items:stretch'>{_boxes}</div>"
         "<div style='margin-top:10px;color:#94A3B8;font-size:0.92em'>The step you selected above is "
         "highlighted in turquoise on the diagram, and explained in the panel directly below. "
-        "Step 8 always carries an amber border because it is the step that holds the target.</div></div>"
+        "Step 8 carries an amber border (unless it is the step you have selected) because it is the step that holds the target.</div></div>"
     )
     _sel_step = next(_s for _s in _steps if _s[0] == _sel)
     detail_html = (
