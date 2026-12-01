@@ -413,58 +413,68 @@ def _(mo):
         value="8. Dilution and consistency control",
         label="Explore the mill — choose a step and the diagram and explanation panel below will update",
     )
+    import random as _random
+
+    def _shuffled(_opts):
+        # Randomize the display order of each question's options so the
+        # correct answer is not always first. Values (and therefore scoring
+        # and feedback) are unchanged; the order is re-rolled on each load.
+        _items = list(_opts.items())
+        _random.shuffle(_items)
+        return dict(_items)
+
     q1 = mo.ui.radio(
-        options={
+        options=_shuffled({
             "The controller believes the stock is too thin, so it reduces the dilution water, and the true consistency rises above the setpoint while the displayed value still looks correct": "bias_up",
             "The controller believes the stock is too thick, so it adds more dilution water, and the true consistency falls below the setpoint while the displayed value still looks correct": "bias_down",
             "The controller detects the fouling on its own and corrects the reading, so the true consistency stays at the setpoint and the displayed value stays correct as well": "auto_correct",
             "The controller ignores the measured value completely and holds the water valve where it was, so the true consistency stays exactly where it was before the fouling began": "ignores",
-        },
+        }),
         label="Question 1. The consistency sensor slowly becomes coated with fibre and begins reading 0.4 percentage points lower than the true consistency. What does the controller do, and what happens to the real stock?",
     )
     q2 = mo.ui.radio(
-        options={
+        options=_shuffled({
             "The valve is saturated because it cannot open any further, and the integral action that kept building up during saturation causes a large overshoot in the opposite direction once the thick bale has passed": "windup",
             "The valve is saturated because it cannot open any further, and the integral action stops building up by itself, so the consistency returns smoothly to the setpoint once the thick bale has passed": "no_windup",
             "The valve has failed mechanically and will never move again, and the integral action has no effect at all on what happens once the thick bale has passed the sensor": "failed",
             "The valve is saturated because it is fully closed, and the integral action that kept building up causes the consistency to rise even higher once the thick bale has passed": "closed",
-        },
+        }),
         label="Question 2. A very thick bale raises the incoming consistency so much that the water valve opens fully, stays at 100 percent, and the consistency is still above the setpoint. What is this situation called, and what extra problem can appear when the bale passes?",
     )
     q3 = mo.ui.radio(
-        options={
+        options=_shuffled({
             "It is a disturbance, because it is a change in the incoming stock that the controller did not cause and cannot prevent, so the controller can only react to it after it affects the measurement": "disturbance",
             "It is a setpoint change, because the desired consistency for the paper machine changes every time a different bale enters the pulper at the start of the line": "setpoint",
             "It is the manipulated variable, because the incoming consistency is the quantity the controller adjusts directly in order to hold the outgoing consistency constant": "manipulated",
             "It is measurement noise, because any change in the incoming stock is random and averages out to zero before it can affect the consistency leaving the chest": "noise",
-        },
+        }),
         label="Question 3. Recycled bales vary from load to load, so the consistency of the stock entering the dilution step keeps stepping up and down. In the language of the model on the Dynamics & Control tab, what is this variation?",
     )
     q4 = mo.ui.radio(
-        options={
+        options=_shuffled({
             "The extra dead time means the controller keeps acting on old measurements and over-corrects, so the loop oscillates, and it needs gentler tuning with a smaller gain and slower integral action": "deadtime",
             "The extra dead time means the controller receives the measurements sooner than before, so it corrects too early, and it needs stronger tuning with a larger gain and faster integral action": "sooner",
             "The extra dead time has no effect on the loop at all, because dead time changes only the displayed value and never changes the way the controller behaves in practice": "no_effect",
             "The extra dead time makes the chest respond faster than before, because less stock is waiting in the line, and a faster process is always easier for the controller to handle well": "faster",
-        },
+        }),
         label="Question 4. A sensor line becomes partly plugged, which doubles the time between a real change in consistency and the moment the measurement shows it. A loop that was well tuned before now begins to oscillate. Why does this happen?",
     )
     q5 = mo.ui.radio(
-        options={
+        options=_shuffled({
             "A nearly empty chest holds very little stock, so the same change in water flow changes the consistency much faster, and tuning that was suitable for a full chest is now too aggressive for the faster process": "small_volume",
             "A nearly empty chest holds very little stock, so the consistency cannot change at all until the chest fills again, and the controller appears to stop working for a long period of time": "no_change",
             "A nearly empty chest means the sensor is measuring mostly water, so the controller is misled, and the real problem is a measurement fault rather than a change in the process itself": "sensor_water",
             "A nearly empty chest changes only the level indication on the screen, because the volume of stock in the chest has no effect on how quickly the consistency responds to water": "level_only",
-        },
+        }),
         label="Question 5. During a production surge the stock chest runs nearly empty. The consistency loop, which behaved well all week, suddenly becomes jumpy and hard to control. Why does the level in the chest matter to the control loop?",
     )
     q6 = mo.ui.radio(
-        options={
+        options=_shuffled({
             "Derivative action responds to how fast the measurement changes, and noise makes that rate of change look enormous, so the valve chatters, and mills usually use proportional and integral action only, or heavily filtered derivative action, on consistency loops": "deriv_noise",
             "Derivative action responds to the size of the measurement, and noise makes the measurement look much larger than it is, so the valve opens too far and then stays open for a long time afterwards": "deriv_size",
             "Derivative action is designed only for temperature loops, and using it on any consistency loop always makes the valve chatter, no matter how clean and steady the measurement signal happens to be": "temp_only",
             "Derivative action slows the controller down so much that it cannot keep up with the noise, so the valve moves in a slow regular cycle, and mills usually respond by increasing the derivative action further": "deriv_slow",
-        },
+        }),
         label="Question 6. An engineer adds strong derivative action to a consistency loop whose measurement is noisy. The water valve begins moving rapidly back and forth. Why does this happen, and what do mills usually do instead?",
     )
     return (q1, q2, q3, q4, q5, q6, step_radio, valve_slider)
