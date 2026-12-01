@@ -568,12 +568,6 @@ def _(
         This site follows that journey, builds a simple mathematical model of the most
         important control loop in it, and then lets you operate that loop yourself: first by
         hand, then with an automatic controller you tune.
-
-        **How to use this site \u2014 four tabs, in order.** The **Learn** tab (this one) teaches
-        the process and the model, assuming no prior knowledge. The **Simulate** tab puts the
-        loop in your hands, with live results. The **Practice** tab is a short quiz about what
-        goes wrong in real mills. The **Code \u2194 Concepts** tab shows all of the code, side by
-        side with the concepts and formulas it implements.
         """
     )
 
