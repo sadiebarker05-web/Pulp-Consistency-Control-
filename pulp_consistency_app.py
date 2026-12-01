@@ -77,6 +77,15 @@ def _(mo):
         ".prose,.markdown{color:#E2E8F0 !important}"
         "h1,h2,h3,h4,h5,h6{color:#F8FAFC}"
         "p,li,td,th,label,span{color:#E2E8F0}"
+        # Bold/emphasised words in prose keep Marimo's dark colour unless
+        # they are targeted directly (seen live: dark-on-dark fragments).
+        "strong,b{color:#F8FAFC !important}"
+        "em{color:#E2E8F0 !important}"
+        # The tab bar is a Radix tab list; it does not follow the theme
+        # variables, so style it by its stable ARIA roles instead.
+        "[role=tablist]{background-color:#1E293B !important;border-color:#334155 !important}"
+        "[role=tab]{color:#94A3B8 !important;background-color:transparent !important}"
+        "[role=tab][data-state=active]{background-color:#0F172A !important;color:#2DD4BF !important}"
         "a{color:#2DD4BF}"
         "table,td,th{border-color:#334155 !important}"
         "code,pre{background-color:#1E293B !important;color:#A7F3D0 !important}"
