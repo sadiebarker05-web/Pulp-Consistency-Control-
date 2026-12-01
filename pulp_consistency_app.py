@@ -1167,11 +1167,11 @@ def _(
         "<line x1='400' y1='26' x2='400' y2='88' stroke='#22D3EE' stroke-width='3'/>"
         "<polygon points='388,48 412,48 400,60' fill='#0F172A' stroke='#22D3EE' stroke-width='2'/>"
         "<polygon points='388,72 412,72 400,60' fill='#0F172A' stroke='#22D3EE' stroke-width='2'/>"
-        "<text x='420' y='64' fill='#22D3EE' font-size='12' font-weight='700'>FCV</text>"
+        "<text x='420' y='82' fill='#22D3EE' font-size='12' font-weight='700'>FCV</text>"
         # outlet to machine chest
         "<line x1='430' y1='170' x2='742' y2='170' stroke='#22C55E' stroke-width='3'/>"
         "<polygon points='742,170 730,164 730,176' fill='#22C55E'/>"
-        "<text x='660' y='158' fill='#E2E8F0' font-size='12' text-anchor='middle'>to machine chest \u2014 3.0%</text>"
+        "<text x='742' y='196' fill='#E2E8F0' font-size='12' text-anchor='end'>to machine chest \u2014 3.0%</text>"
         # dead time bracket
         "<line x1='452' y1='188' x2='580' y2='188' stroke='#F59E0B' stroke-width='1.5' stroke-dasharray='5 4'/>"
         "<text x='516' y='208' fill='#F59E0B' font-size='12' text-anchor='middle'>\u03b8 \u2014 dead time (pipe travel)</text>"
@@ -1198,8 +1198,8 @@ def _(
             _banner("3", "Why control is needed \u2014 and what feedback control is", "Measure, compare, correct, repeat"),
             mo.hstack([primer2, glossary2_box], widths=[2, 1]),
             _banner("4", "The model", "Two balances, one measurement, one controller"),
-            model_md,
             pid_md, mo.Html(pid_html),
+            model_md,
             learn_callout,
         ]
     )
