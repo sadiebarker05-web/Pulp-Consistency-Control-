@@ -248,16 +248,16 @@ def _(mo):
     mode_radio = mo.ui.radio(
         options=["Manual", "Automatic"],
         value="Automatic",
-        label="Control mode — Manual: you move the water valve yourself. Automatic: the controller moves it.",
+        label="Control mode (Manual: you move the valve; Automatic: the controller does)",
     )
     valve_slider = mo.ui.slider(0, 100, step=1, value=48,
-                                label="Manual mode only — water valve opening (%) — 48% is about 167 litres per minute, the steady value")
+                                label="Water valve opening (%) — Manual mode only")
     controller_dropdown = mo.ui.dropdown(
         options=["Proportional only",
                  "Proportional + Integral",
                  "Proportional + Integral + Derivative"],
         value="Proportional + Integral",
-        label="Automatic mode — controller type",
+        label="Controller type — Automatic mode only",
     )
     scenario_dropdown = mo.ui.dropdown(
         options=["No change (stay at setpoint)",
@@ -266,26 +266,26 @@ def _(mo):
                  "Clean batch: incoming consistency 8% to 6.5% at 5 min",
                  "Downstream demand +15% at 5 min"],
         value="Bad bale: incoming consistency 8% to 10% at 5 min",
-        label="What happens at 5 minutes into the run?",
+        label="Event at 5 minutes",
     )
     csp_slider = mo.ui.slider(2.5, 3.5, step=0.1, value=3.0,
-                              label="Consistency setpoint (%) — the run also starts at this value")
+                              label="Consistency setpoint (%)")
     kc_slider = mo.ui.slider(10, 400, step=5, value=120,
-                             label="Controller gain Kc (litres per minute per percentage point) — Automatic mode")
+                             label="Controller gain Kc (litres/min per % point)")
     ti_slider = mo.ui.slider(0.5, 20.0, step=0.5, value=4.0,
-                             label="Integral time Ti (minutes) — used by Proportional + Integral and Proportional + Integral + Derivative only")
+                             label="Integral time Ti (minutes)")
     td_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=0.3,
-                             label="Derivative time Td (minutes) — used by Proportional + Integral + Derivative only")
+                             label="Derivative time Td (minutes)")
     cin_slider = mo.ui.slider(6.0, 10.0, step=0.5, value=8.0,
-                              label="Incoming thick-stock consistency before the 5-minute event (%)")
+                              label="Incoming consistency before the event (%)")
     fs_slider = mo.ui.slider(80, 120, step=5, value=100,
-                             label="Thick-stock flow (litres per minute)")
+                             label="Thick-stock flow (litres/min)")
     theta_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=0.5,
-                                label="Dead time theta (minutes) — transport plus sensor delay")
+                                label="Dead time theta (minutes)")
     sigma_slider = mo.ui.slider(0.0, 0.15, step=0.01, value=0.03,
-                                label="Measurement noise sigma (percentage points)")
+                                label="Measurement noise sigma (% points)")
     v0_slider = mo.ui.slider(1200, 3000, step=100, value=2000,
-                             label="Starting chest volume (litres) — a fuller chest responds more slowly")
+                             label="Starting chest volume (litres)")
 
     step_radio = mo.ui.radio(
         options={
@@ -389,7 +389,7 @@ def _(
     t, C, Cm, Fw, V, Csp_s = res["t"], res["C"], res["Cmeas"], res["Fw"], res["V"], res["Csp"]
 
     # Plot 1 — consistency
-    fig1, ax1 = plt.subplots(figsize=(9, 3.4))
+    fig1, ax1 = plt.subplots(figsize=(7.6, 3.2))
     ax1.fill_between(t, Csp_s - 0.1, Csp_s + 0.1, color=TEAL, alpha=0.08,
                      label="Setpoint ± 0.1 percentage points")
     ax1.plot(t, Cm, color=GREY, lw=0.7, label="Measured consistency (delayed, noisy)")
@@ -403,7 +403,7 @@ def _(
     fig1.tight_layout()
 
     # Plot 2 — dilution water flow
-    fig2, ax2 = plt.subplots(figsize=(9, 2.8))
+    fig2, ax2 = plt.subplots(figsize=(7.6, 2.6))
     ax2.plot(t, Fw, color=BLUE, lw=2.0, label="Dilution-water flow")
     ax2.axhline(350, color=RED, lw=1.0, ls="--", label="Valve fully open (350 litres per minute)")
     ax2.axhline(0, color=SLATE, lw=0.8)
@@ -418,7 +418,7 @@ def _(
     fig2.tight_layout()
 
     # Plot 3 — chest volume
-    fig3, ax3 = plt.subplots(figsize=(9, 2.8))
+    fig3, ax3 = plt.subplots(figsize=(7.6, 2.6))
     ax3.plot(t, V, color=SLATE, lw=2.0, label="Chest volume")
     ax3.axhline(3200, color=RED, lw=1.0, ls="--", label="Chest full limit (3,200 litres)")
     ax3.axhline(800, color=RED, lw=1.0, ls="--", label="Chest empty limit (800 litres)")
@@ -1044,7 +1044,7 @@ def _(
             sim_banner,
             _banner("5", "Interactive simulator", "Manual first \u2014 feel the lag \u2014 then automatic"),
             sim_intro,
-            mo.hstack([sidebar, results_main], widths=[1, 2], align="start"),
+            mo.hstack([sidebar, results_main], widths=[2, 3], align="start"),
             _banner("7", "Summary \u2014 what you should now be able to explain", "If these feel clear, the Practice tab is next"),
             summary_md,
         ]
