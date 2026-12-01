@@ -77,14 +77,23 @@ def _(mo):
         ".prose,.markdown{color:#E2E8F0 !important}"
         "h1,h2,h3,h4,h5,h6{color:#F8FAFC !important}"
         "p,li,td,th,label,span{color:#E2E8F0}"
-        # Markdown tables keep Marimo's light row backgrounds unless the
-        # table, header and row backgrounds are all overridden (seen live:
-        # pale text on white rows in the overview table).
+        # Markdown tables: Marimo stripes odd rows with a pale lime
+        # variable (--lime-2) and bold prose uses --tw-prose-bold, so the
+        # exact selectors/variables Marimo uses are overridden here.
         "table{background-color:#0F172A !important}"
         "thead th{background-color:#1E293B !important;color:#F8FAFC !important}"
-        "tbody tr{background-color:#0F172A !important}"
-        "tbody tr:nth-child(even){background-color:#16233B !important}"
         "tbody td{color:#E2E8F0 !important}"
+        ".markdown table tbody tr:nth-child(odd){background-color:#0F172A !important}"
+        ".markdown table tbody tr:nth-child(even){background-color:#16233B !important}"
+        ".markdown table tbody tr:hover{background-color:#1E293B !important}"
+        ".prose{--tw-prose-body:#E2E8F0 !important;--tw-prose-bold:#F8FAFC !important;"
+        "--tw-prose-headings:#F8FAFC !important;--tw-prose-links:#2DD4BF !important;"
+        "--tw-prose-counters:#94A3B8 !important;--tw-prose-bullets:#94A3B8 !important;"
+        "--tw-prose-hr:#334155 !important;--tw-prose-quotes:#E2E8F0 !important;"
+        "--tw-prose-quote-borders:#22C55E !important;--tw-prose-captions:#94A3B8 !important;"
+        "--tw-prose-code:#A7F3D0 !important;--tw-prose-pre-code:#E2E8F0 !important;"
+        "--tw-prose-pre-bg:#1E293B !important;--tw-prose-th-borders:#334155 !important;"
+        "--tw-prose-td-borders:#334155 !important}"
         # Bold/emphasised words in prose keep Marimo's dark colour unless
         # they are targeted directly (seen live: dark-on-dark fragments).
         "strong,b{color:#F8FAFC !important}"
