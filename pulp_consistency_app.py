@@ -1165,21 +1165,62 @@ def _(
         ]
     )
 
-    tabs = mo.ui.tabs(
-        {
-            "Learn the Process": tab_process,
-            "Dynamics & Control": tab_dyn,
-            "Simulate": tab_sim,
-            "Practice: What Can Go Wrong": tab2,
-            "Code \u2194 Concepts": tab3,
-        }
-    )
-    return (tabs,)
+    return (tab_dyn, tab_process, tab_sim, tab2, tab3)
 
 
 @app.cell(hide_code=True)
-def _(tabs):
-    tabs
+def _(mo):
+    # Custom dark navigation replaces mo.ui.tabs: the tabs widget renders
+    # in an isolated container whose light bar cannot be restyled from a
+    # notebook, while buttons follow the theme variables set above.
+    get_tab, set_tab = mo.state("Learn the Process")
+    return (get_tab, set_tab)
+
+
+@app.cell(hide_code=True)
+def _(get_tab, mo, set_tab):
+    _names = [
+        "Learn the Process",
+        "Dynamics & Control",
+        "Simulate",
+        "Practice: What Can Go Wrong",
+        "Code \u2194 Concepts",
+    ]
+    _active = get_tab()
+    nav = mo.hstack(
+        [
+            mo.ui.button(
+                label=_name,
+                kind="success" if _name == _active else "neutral",
+                on_change=lambda _value, _name=_name: set_tab(_name),
+            )
+            for _name in _names
+        ],
+        gap=0.5,
+        wrap=True,
+    )
+    return (nav,)
+
+
+@app.cell(hide_code=True)
+def _(get_tab, mo, nav, tab_dyn, tab_process, tab_sim, tab2, tab3):
+    _contents = {
+        "Learn the Process": tab_process,
+        "Dynamics & Control": tab_dyn,
+        "Simulate": tab_sim,
+        "Practice: What Can Go Wrong": tab2,
+        "Code \u2194 Concepts": tab3,
+    }
+    mo.vstack(
+        [
+            nav,
+            mo.Html(
+                "<div style='height:3px;background:linear-gradient(90deg,#22C55E,#2DD4BF);"
+                "border-radius:2px;margin:4px 0 14px'></div>"
+            ),
+            _contents[get_tab()],
+        ]
+    )
     return
 
 
