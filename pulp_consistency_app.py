@@ -1625,7 +1625,161 @@ def _(
         ]
     )
 
-    return (tab_dyn, tab_process, tab_sim, tab2, tab3)
+    # ------------------------------------------------------------------
+    # "How This Was Built" tab — documents the AI project for grading:
+    # tools used, how the work was split, landmark decisions, and what
+    # went wrong and went well. Outline by Sadie; drafted with her.
+    built_hero = mo.Html(
+        "<div style='background:#111E33;padding:20px 24px;border-radius:10px;color:white'>"
+        "<h1 style='color:white;margin:0;font-size:2em;font-weight:800'>How This Was Built</h1>"
+        "<p style='color:#CBD5E1;margin:8px 0 0 0'>This website is an AI project. This page "
+        "documents how it was planned, built, critiqued, and verified — which AI tools were "
+        "used and how, how the work was split between people and AI, the decisions that "
+        "shaped it, and what went wrong and went well along the way.</p></div>"
+    )
+    video_html = mo.Html(
+        "<div style='border:2px dashed #334155;border-radius:10px;background:#0B1220;"
+        "padding:26px 24px;text-align:center;margin-top:14px'>"
+        "<div style='font-size:2.2em;color:#22D3EE'>&#9654;</div>"
+        "<div style='color:#F8FAFC;font-weight:800;font-size:1.15em;margin-top:6px'>"
+        "Video presentation — coming soon</div>"
+        "<div style='color:#94A3B8;margin-top:6px'>Sadie's recorded presentation of this "
+        "project will be linked here once it is published on YouTube.</div></div>"
+    )
+    tools_md = mo.md(
+        """
+        ### The AI tools — and how each was used
+
+        - <span style='color:#F8FAFC;font-weight:700'>Grok (xAI) — where it started.</span> The first experiments were Bode
+          diagrams built with Grok. The results did not fit what Sadie wanted from the
+          websites, so she switched tools before this project began.
+        - <span style='color:#F8FAFC;font-weight:700'>Muse (Meta) — the planning and building partner.</span> All of the planning
+          and implementation for this website (and the Bode site before it) was done with
+          Muse, an AI agent Sadie named Bobby. Muse wrote every line of code, published
+          each revision, and checked its own work on the live site after every change.
+          Sadie's instructions — the prompts — were the specification it built to.
+        - <span style='color:#F8FAFC;font-weight:700'>Gemini (Google) — the critic.</span> Throughout the project, Gemini ran a
+          continuous critique-and-improvement loop: three formal rounds of review
+          (design and pedagogy; edge cases and polish; and alignment with the course's
+          lecture notes and homework), whose recommendations Sadie reviewed and Muse
+          implemented.
+        - <span style='color:#F8FAFC;font-weight:700'>The supporting stack (not AI):</span> Python with the Marimo framework —
+          the whole app runs in the visitor's browser as WebAssembly — matplotlib for the
+          plots, and GitHub with GitHub Actions and Pages for version control and hosting.
+        """
+    )
+    split_html = mo.Html(
+        "<div style='color:#F8FAFC;font-size:1.15em;font-weight:800;margin:18px 0 8px'>"
+        "How the work was split</div>"
+        "<div style='display:flex;gap:12px;flex-wrap:wrap'>"
+        "<div style='background:#1E293B;border-radius:10px;padding:14px 18px;flex:1 1 220px'>"
+        "<div style='color:#22C55E;font-weight:800'>Sadie — the champion</div>"
+        "<div style='color:#CBD5E1;margin-top:4px'>Came up with the idea and drove the whole "
+        "conversation with Muse: the requirements, the process knowledge, every design and "
+        "content decision, and testing the site herself after each change.</div></div>"
+        "<div style='background:#1E293B;border-radius:10px;padding:14px 18px;flex:1 1 220px'>"
+        "<div style='color:#22C55E;font-weight:800'>Cherish — design supervision</div>"
+        "<div style='color:#CBD5E1;margin-top:4px'>Sadie's partner supervised along the way, "
+        "offering design suggestions and feedback as the site evolved.</div></div>"
+        "<div style='background:#1E293B;border-radius:10px;padding:14px 18px;flex:1 1 220px'>"
+        "<div style='color:#22D3EE;font-weight:800'>Muse — the builder</div>"
+        "<div style='color:#CBD5E1;margin-top:4px'>Turned the plans into code, published "
+        "more than twenty revisions, and verified each one on the live site in a real "
+        "browser before reporting it done.</div></div>"
+        "<div style='background:#1E293B;border-radius:10px;padding:14px 18px;flex:1 1 220px'>"
+        "<div style='color:#22D3EE;font-weight:800'>Gemini — the critic</div>"
+        "<div style='color:#CBD5E1;margin-top:4px'>Reviewed the site independently and "
+        "proposed improvements — an outside check on the builder's work, with Sadie "
+        "deciding what was accepted.</div></div>"
+        "</div>"
+    )
+    decisions_md = mo.md(
+        """
+        ### Landmark decisions
+
+        - <span style='color:#F8FAFC;font-weight:700'>Plan before building.</span> Every stage started as a written plan that
+          Sadie reviewed and approved in her own words before any code was written —
+          including the model equations and the steady-state numbers, checked by hand
+          (100 litres per minute of 8 percent stock needs about 166.7 litres per minute
+          of water to make 3.0 percent).
+        - <span style='color:#F8FAFC;font-weight:700'>Beginner-first.</span> The site assumes the reader knows nothing: plain
+          words before symbols, full sentences in quiz answers instead of abbreviations,
+          and the advanced class material kept in its own clearly labelled subsection.
+        - <span style='color:#F8FAFC;font-weight:700'>A professional look, with colours that mean something.</span> Deliberately
+          the opposite of the earlier pink Bode site: dark charcoal-navy, green for the
+          process, cyan for control signals, amber for the target.
+        - <span style='color:#F8FAFC;font-weight:700'>A simple but honest model.</span> Perfect mixing, but the chest level really
+          changes — so students can discover for themselves that level changes the speed
+          of response — with dead time and measurement noise in from the start.
+        - <span style='color:#F8FAFC;font-weight:700'>Learning and doing, separated.</span> Reading, simulating, and practising each
+          got their own section, with the simulator's controls beside its plots.
+        - <span style='color:#F8FAFC;font-weight:700'>Practice through failure.</span> The quiz is built from real mill failures
+          (sensor fouling, valve saturation, plugged lines) rather than definitions.
+        - <span style='color:#F8FAFC;font-weight:700'>Match the course.</span> The final theory round aligned the site with the
+          lectures: block diagrams in the Gc–Gv–Gp–Gm form, linearization and deviation
+          variables, and the professor's τi / τd notation.
+        """
+    )
+    wrong_right_md = mo.md(
+        """
+        ### What went wrong — and what went well
+
+        <span style='color:#F8FAFC;font-weight:700'>What went wrong</span>
+
+        - <span style='color:#F8FAFC;font-weight:700'>Dark mode took four attempts.</span> The exported site renders its widgets in
+          isolated containers that a stylesheet cannot reach, so three confident "fixes"
+          changed nothing on screen. The working solution — theme variables, inline
+          styles, and replacing unreachable widgets — only came after Sadie's screenshots
+          proved the code changes were not landing.
+        - <span style='color:#F8FAFC;font-weight:700'>Invisible interface pieces.</span> Dropdowns rendered white-on-white, plots
+          overlapped the simulator sidebar, and the code excerpts were nearly invisible —
+          all found by looking at the rendered site, not the code.
+        - <span style='color:#F8FAFC;font-weight:700'>The quiz gave itself away.</span> Sadie spotted that the correct answer was
+          always the first option; the options now shuffle on every load.
+
+        <span style='color:#F8FAFC;font-weight:700'>What went well</span>
+
+        - <span style='color:#F8FAFC;font-weight:700'>The plan-first habit.</span> Because the numbers and structure were agreed
+          before building, the simulator's key results (steady state 3.0 percent,
+          proportional-only offset of −0.30 points, time constant 7.5 minutes) matched
+          hand calculations at every check.
+        - <span style='color:#F8FAFC;font-weight:700'>"Verify the rendered page" became a rule.</span> After the dark-mode saga,
+          no change was reported done until it had been seen working on the live site.
+        - <span style='color:#F8FAFC;font-weight:700'>AI checking AI — with a human deciding.</span> Gemini's critique rounds caught
+          real edge cases (including presets inheriting stray settings) that neither
+          Sadie nor Muse had spotted, and every suggestion still passed through
+          Sadie's judgement before it was built.
+        """
+    )
+    timeline_html = mo.Html(
+        "<div style='color:#F8FAFC;font-size:1.15em;font-weight:800;margin:18px 0 8px'>"
+        "The road here</div>"
+        "<div style='color:#CBD5E1;line-height:1.9'>"
+        "<span style='color:#5EEAD4;font-weight:700'>First draft</span> — three sections, "
+        "basic layout &nbsp;·&nbsp; "
+        "<span style='color:#5EEAD4;font-weight:700'>Redesign</span> — hero, clickable "
+        "diagram, five sections &nbsp;·&nbsp; "
+        "<span style='color:#5EEAD4;font-weight:700'>Dark mode</span> — four attempts, "
+        "then the inline-style solution &nbsp;·&nbsp; "
+        "<span style='color:#5EEAD4;font-weight:700'>Gemini rounds</span> — design, edge "
+        "cases, then course theory &nbsp;·&nbsp; "
+        "<span style='color:#5EEAD4;font-weight:700'>Quiz polish</span> — question cards, "
+        "shuffled answers &nbsp;·&nbsp; "
+        "<span style='color:#5EEAD4;font-weight:700'>Class connection</span> — block "
+        "diagram, linearization, τ notation &nbsp;·&nbsp; "
+        "<span style='color:#5EEAD4;font-weight:700'>This page</span> — written for grading"
+        "</div>"
+        "<div style='color:#94A3B8;margin-top:10px'>More than twenty published revisions, "
+        "each verified on the live site. The full revision history is public in the "
+        "project's GitHub repository (github.com/sadiebarker05-web/"
+        "Pulp-Consistency-Control-).</div>"
+    )
+    tab_built = mo.vstack(
+        [built_hero, video_html, tools_md, split_html, decisions_md,
+         wrong_right_md, timeline_html]
+    )
+
+    return (tab_built, tab_dyn, tab_process, tab_sim, tab2, tab3)
 
 
 @app.cell(hide_code=True)
@@ -1643,6 +1797,7 @@ def _(mo):
             "Simulate",
             "Practice: What Can Go Wrong",
             "Code \u2194 Concepts",
+            "How This Was Built",
         ],
         value="Learn the Process",
         inline=True,
@@ -1652,13 +1807,14 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
-def _(mo, nav_select, tab_dyn, tab_process, tab_sim, tab2, tab3):
+def _(mo, nav_select, tab_built, tab_dyn, tab_process, tab_sim, tab2, tab3):
     _contents = {
         "Learn the Process": tab_process,
         "Dynamics & Control": tab_dyn,
         "Simulate": tab_sim,
         "Practice: What Can Go Wrong": tab2,
         "Code \u2194 Concepts": tab3,
+        "How This Was Built": tab_built,
     }
     mo.vstack(
         [
