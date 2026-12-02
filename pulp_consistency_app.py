@@ -1720,36 +1720,46 @@ def _(
           variables, and the professor's τi / τd notation.
         """
     )
-    wrong_right_md = mo.md(
-        """
-        ### What went wrong — and what went well
-
-        <span style='color:#F8FAFC;font-weight:700'>What went wrong</span>
-
-        - <span style='color:#F8FAFC;font-weight:700'>Dark mode took four attempts.</span> The exported site renders its widgets in
-          isolated containers that a stylesheet cannot reach, so three confident "fixes"
-          changed nothing on screen. The working solution — theme variables, inline
-          styles, and replacing unreachable widgets — only came after Sadie's screenshots
-          proved the code changes were not landing.
-        - <span style='color:#F8FAFC;font-weight:700'>Invisible interface pieces.</span> Dropdowns rendered white-on-white, plots
-          overlapped the simulator sidebar, and the code excerpts were nearly invisible —
-          all found by looking at the rendered site, not the code.
-        - <span style='color:#F8FAFC;font-weight:700'>The quiz gave itself away.</span> Sadie spotted that the correct answer was
-          always the first option; the options now shuffle on every load.
-
-        <span style='color:#F8FAFC;font-weight:700'>What went well</span>
-
-        - <span style='color:#F8FAFC;font-weight:700'>The plan-first habit.</span> Because the numbers and structure were agreed
-          before building, the simulator's key results (steady state 3.0 percent,
-          proportional-only offset of −0.30 points, time constant 7.5 minutes) matched
-          hand calculations at every check.
-        - <span style='color:#F8FAFC;font-weight:700'>"Verify the rendered page" became a rule.</span> After the dark-mode saga,
-          no change was reported done until it had been seen working on the live site.
-        - <span style='color:#F8FAFC;font-weight:700'>AI checking AI — with a human deciding.</span> Gemini's critique rounds caught
-          real edge cases (including presets inheriting stray settings) that neither
-          Sadie nor Muse had spotted, and every suggestion still passed through
-          Sadie's judgement before it was built.
-        """
+    wrong_right_html = mo.Html(
+        "<div style='color:#F8FAFC;font-size:1.15em;font-weight:800;margin:18px 0 8px'>"
+        "What went wrong — and what went well</div>"
+        "<div style='display:flex;gap:12px;flex-wrap:wrap;align-items:stretch'>"
+        "<div style='background:#1E293B;border-radius:10px;padding:16px 20px;flex:1 1 340px'>"
+        "<div style='color:#F87171;font-weight:800;font-size:1.05em'>What went wrong</div>"
+        "<div style='color:#CBD5E1;margin-top:8px;line-height:1.55'>"
+        "<p style='margin:0 0 10px'><span style='color:#F8FAFC;font-weight:700'>Dark mode "
+        "took four attempts.</span> The exported site renders its widgets in isolated "
+        "containers that a stylesheet cannot reach, so three confident &quot;fixes&quot; "
+        "changed nothing on screen. The working solution — theme variables, inline styles, "
+        "and replacing unreachable widgets — only came after Sadie's screenshots proved "
+        "the code changes were not landing.</p>"
+        "<p style='margin:0 0 10px'><span style='color:#F8FAFC;font-weight:700'>Invisible "
+        "interface pieces.</span> Dropdowns rendered white-on-white, plots overlapped the "
+        "simulator sidebar, and the code excerpts were nearly invisible — all found by "
+        "looking at the rendered site, not the code.</p>"
+        "<p style='margin:0'><span style='color:#F8FAFC;font-weight:700'>The quiz gave "
+        "itself away.</span> Sadie spotted that the correct answer was always the first "
+        "option; the options now shuffle on every load.</p>"
+        "</div></div>"
+        "<div style='background:#1E293B;border-radius:10px;padding:16px 20px;flex:1 1 340px'>"
+        "<div style='color:#22C55E;font-weight:800;font-size:1.05em'>What went well</div>"
+        "<div style='color:#CBD5E1;margin-top:8px;line-height:1.55'>"
+        "<p style='margin:0 0 10px'><span style='color:#F8FAFC;font-weight:700'>The "
+        "plan-first habit.</span> Because the numbers and structure were agreed before "
+        "building, the simulator's key results (steady state 3.0 percent, proportional-only "
+        "offset of −0.30 points, time constant 7.5 minutes) matched hand calculations at "
+        "every check.</p>"
+        "<p style='margin:0 0 10px'><span style='color:#F8FAFC;font-weight:700'>"
+        "&quot;Verify the rendered page&quot; became a rule.</span> After the dark-mode "
+        "saga, no change was reported done until it had been seen working on the live "
+        "site.</p>"
+        "<p style='margin:0'><span style='color:#F8FAFC;font-weight:700'>AI checking AI — "
+        "with a human deciding.</span> Gemini's critique rounds caught real edge cases "
+        "(including presets inheriting stray settings) that neither Sadie nor Muse had "
+        "spotted, and every suggestion still passed through Sadie's judgement before it "
+        "was built.</p>"
+        "</div></div>"
+        "</div>"
     )
     timeline_html = mo.Html(
         "<div style='color:#F8FAFC;font-size:1.15em;font-weight:800;margin:18px 0 8px'>"
@@ -1776,7 +1786,7 @@ def _(
     )
     tab_built = mo.vstack(
         [built_hero, video_html, tools_md, split_html, decisions_md,
-         wrong_right_md, timeline_html]
+         wrong_right_html, timeline_html]
     )
 
     return (tab_built, tab_dyn, tab_process, tab_sim, tab2, tab3)
