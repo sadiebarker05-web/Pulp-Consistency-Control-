@@ -310,9 +310,9 @@ def _(
     kc_slider = mo.ui.slider(10, 400, step=5, value=get_kc(), on_change=set_kc,
                              label="Controller gain Kc (litres/min per % point)")
     ti_slider = mo.ui.slider(0.5, 20.0, step=0.5, value=get_ti(), on_change=set_ti,
-                             label="Integral time Ti (minutes)")
+                             label="Integral (reset) time τi (minutes)")
     td_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=get_td(), on_change=set_td,
-                             label="Derivative time Td (minutes)")
+                             label="Derivative time τd (minutes)")
     theta_slider = mo.ui.slider(0.0, 2.0, step=0.1, value=get_theta(), on_change=set_theta,
                                 label="Dead time theta (minutes)")
     csp_slider = mo.ui.slider(2.5, 3.5, step=0.1, value=get_csp(), on_change=set_csp,
@@ -996,16 +996,16 @@ def _(
         $u = -e = C_{meas} - C_{sp}$, which is positive exactly when the stock is too thick
         and more water is needed:
 
-        $$F_w = F_{w,bias} + K_c \left[ u + \frac{1}{T_i} \int u \, dt + T_d \frac{dC_{meas}}{dt} \right]$$
+        $$F_w = F_{w,bias} + K_c \left[ u + \frac{1}{\tau_i} \int u \, dt + \tau_d \frac{dC_{meas}}{dt} \right]$$
 
         - <span style='color:#F8FAFC;font-weight:700'>Proportional action</span> ($K_c u$) reacts to the present error. Alone, it leaves a
           permanent offset, because a lasting change in water flow needs a lasting error to
           hold it.
-        - <span style='color:#F8FAFC;font-weight:700'>Integral action</span> (the $T_i$ term) keeps adjusting while any error remains, and
+        - <span style='color:#F8FAFC;font-weight:700'>Integral action</span> (the $\tau_i$ term — $\tau_i$ is the reset time; the code calls it `Ti`) keeps adjusting while any error remains, and
           so removes the offset — but it can overshoot, and it must be paused while the valve
           is saturated (<span style='color:#F8FAFC;font-weight:700'>anti-windup</span>), or it stores up a large correction and releases it
           all at once.
-        - <span style='color:#F8FAFC;font-weight:700'>Derivative action</span> (the $T_d$ term) reacts to how fast the measurement is
+        - <span style='color:#F8FAFC;font-weight:700'>Derivative action</span> (the $\tau_d$ term; the code calls it `Td`) reacts to how fast the measurement is
           moving. It acts on the measurement, not the error, so a setpoint step does not
           cause a sudden kick — but it amplifies measurement noise, which the simulator
           will demonstrate.
@@ -1189,7 +1189,9 @@ def _(
 
         The same loop the simulator runs, drawn the way a mill engineer would sketch it.
         Follow the dashed cyan line: the transmitter (CT) reports the consistency to
-        the controller (CIC), and the controller moves the water valve (FCV). The pipe
+        the controller (CIC), and the controller moves the water valve (FCV). The amber
+        arrow is the setpoint Csp entering the controller, where it is compared with
+        the measurement — the + and &#8722; signs at the CIC: e = Csp &#8722; Cmeas. The pipe
         carries the outflow Fout at the chest consistency C(t); by the time that stock
         reaches the transmitter it is C(t \u2212 \u03b8) \u2014 the gap between the chest and the
         transmitter is the dead time \u03b8, stock travelling down the pipe \u2014 and the
@@ -1232,17 +1234,147 @@ def _(
         "<circle cx='600' cy='170' r='17' fill='#1E293B' stroke='#22D3EE' stroke-width='2'/>"
         "<text x='600' y='175' fill='#F8FAFC' font-size='12' font-weight='700' text-anchor='middle'>CT</text>"
         "<text x='600' y='228' fill='#94A3B8' font-size='11' text-anchor='middle'>consistency transmitter</text>"
+        "<text x='600' y='244' fill='#94A3B8' font-size='11' text-anchor='middle'>(reads C(t &#8722; &#952;))</text>"
         # CIC controller
         "<circle cx='600' cy='58' r='21' fill='#1E293B' stroke='#22D3EE' stroke-width='2'/>"
         "<text x='600' y='63' fill='#F8FAFC' font-size='12' font-weight='700' text-anchor='middle'>CIC</text>"
         "<text x='600' y='16' fill='#94A3B8' font-size='11' text-anchor='middle'>controller</text>"
-        "<text x='640' y='52' fill='#F59E0B' font-size='12' font-weight='700'>setpoint 3.0%</text>"
+        "<line x1='714' y1='24' x2='628' y2='46' stroke='#F59E0B' stroke-width='2'/>"
+        "<polygon points='626,47 638,44 630,36' fill='#F59E0B'/>"
+        "<text x='706' y='14' fill='#F59E0B' font-size='12' font-weight='700' text-anchor='middle'>Csp = 3.0%</text>"
+        "<text x='634' y='38' fill='#F59E0B' font-size='15' font-weight='700'>+</text>"
+        "<text x='610' y='104' fill='#22D3EE' font-size='15' font-weight='700'>&#8722;</text>"
         # feedback dashed lines
         "<line x1='600' y1='153' x2='600' y2='82' stroke='#22D3EE' stroke-width='2' stroke-dasharray='6 4'/>"
         "<line x1='579' y1='58' x2='404' y2='58' stroke='#22D3EE' stroke-width='2' stroke-dasharray='6 4'/>"
         "<text x='492' y='50' fill='#22D3EE' font-size='11' text-anchor='middle'>signal to valve</text>"
         "<text x='612' y='120' fill='#22D3EE' font-size='11'>measured C</text>"
         "</svg></div>"
+    )
+
+    block_md = mo.md(
+        """
+        ### The same loop as a block diagram — the class picture
+
+        The piping diagram above shows hardware; this is the same loop drawn the way
+        control theory writes it. The setpoint is compared with the measurement at the
+        summing junction (note the + and −, the same signs now drawn on the piping
+        diagram), the controller $G_c$ acts on the error, the valve $G_v$ delivers the
+        water, the chest $G_p$ responds, and the measurement $G_m$ — transmitter plus
+        pipe dead time — closes the loop. Bale-to-bale changes in the incoming stock
+        enter as a disturbance through $G_d$.
+        """
+    )
+    block_html = (
+        "<div style='border:1px solid #334155;border-radius:10px;background:#0F172A;padding:10px'>"
+        "<svg viewBox='0 0 760 250' width='100%' font-family='sans-serif'>"
+        "<text x='6' y='76' fill='#F8FAFC' font-size='13' font-weight='700'>Csp(s)</text>"
+        "<text x='6' y='93' fill='#94A3B8' font-size='10.5'>setpoint</text>"
+        "<line x1='50' y1='80' x2='84' y2='80' stroke='#E2E8F0' stroke-width='2'/>"
+        "<polygon points='86,80 76,75 76,85' fill='#E2E8F0'/>"
+        "<circle cx='98' cy='80' r='12' fill='#1E293B' stroke='#22D3EE' stroke-width='2'/>"
+        "<text x='90' y='66' fill='#22D3EE' font-size='13' font-weight='700'>+</text>"
+        "<text x='88' y='114' fill='#22D3EE' font-size='13' font-weight='700'>&#8722;</text>"
+        "<text x='122' y='70' fill='#94A3B8' font-size='11'>e(s)</text>"
+        "<line x1='110' y1='80' x2='146' y2='80' stroke='#E2E8F0' stroke-width='2'/>"
+        "<polygon points='148,80 138,75 138,85' fill='#E2E8F0'/>"
+        "<rect x='148' y='50' width='176' height='58' rx='8' fill='#0B1220' stroke='#22D3EE' stroke-width='2'/>"
+        "<text x='236' y='72' fill='#F8FAFC' font-size='12.5' font-weight='700' text-anchor='middle'>Gc(s) &#8212; controller</text>"
+        "<text x='236' y='94' fill='#22D3EE' font-size='11.5' text-anchor='middle'>Kc ( 1 + 1/(&#964;i s) + &#964;d s )</text>"
+        "<line x1='324' y1='80' x2='350' y2='80' stroke='#E2E8F0' stroke-width='2'/>"
+        "<polygon points='352,80 342,75 342,85' fill='#E2E8F0'/>"
+        "<rect x='352' y='50' width='104' height='58' rx='8' fill='#0B1220' stroke='#22D3EE' stroke-width='2'/>"
+        "<text x='404' y='72' fill='#F8FAFC' font-size='12.5' font-weight='700' text-anchor='middle'>Gv(s) = 1</text>"
+        "<text x='404' y='94' fill='#94A3B8' font-size='10.5' text-anchor='middle'>valve &#8212; fast, linear</text>"
+        "<text x='470' y='40' fill='#94A3B8' font-size='11' text-anchor='middle'>Fw&#8242;(s)</text>"
+        "<line x1='456' y1='80' x2='482' y2='80' stroke='#E2E8F0' stroke-width='2'/>"
+        "<polygon points='484,80 474,75 474,85' fill='#E2E8F0'/>"
+        "<rect x='484' y='50' width='150' height='58' rx='8' fill='#0B1220' stroke='#22C55E' stroke-width='2'/>"
+        "<text x='559' y='72' fill='#F8FAFC' font-size='12.5' font-weight='700' text-anchor='middle'>Gp(s) &#8212; chest</text>"
+        "<text x='559' y='94' fill='#22C55E' font-size='11.5' text-anchor='middle'>Kp / (&#964;s + 1)</text>"
+        "<text x='559' y='16' fill='#F8FAFC' font-size='12' font-weight='700' text-anchor='middle'>Cin&#8242;(s)</text>"
+        "<line x1='559' y1='22' x2='559' y2='46' stroke='#F87171' stroke-width='2'/>"
+        "<polygon points='559,48 554,38 564,38' fill='#F87171'/>"
+        "<text x='569' y='40' fill='#94A3B8' font-size='10.5'>Gd(s) = 0.375 / (&#964;s + 1)</text>"
+        "<line x1='634' y1='80' x2='710' y2='80' stroke='#22C55E' stroke-width='2.5'/>"
+        "<polygon points='712,80 702,75 702,85' fill='#22C55E'/>"
+        "<text x='726' y='76' fill='#F8FAFC' font-size='13' font-weight='700' text-anchor='middle'>C(s)</text>"
+        "<text x='726' y='93' fill='#94A3B8' font-size='10.5' text-anchor='middle'>consistency</text>"
+        "<line x1='700' y1='80' x2='700' y2='178' stroke='#22D3EE' stroke-width='2'/>"
+        "<line x1='700' y1='178' x2='518' y2='178' stroke='#22D3EE' stroke-width='2'/>"
+        "<rect x='282' y='150' width='236' height='56' rx='8' fill='#0B1220' stroke='#22D3EE' stroke-width='2'/>"
+        "<text x='400' y='172' fill='#F8FAFC' font-size='12.5' font-weight='700' text-anchor='middle'>Gm(s) = e^(&#8722;&#952;s)</text>"
+        "<text x='400' y='194' fill='#94A3B8' font-size='10.5' text-anchor='middle'>transmitter + pipe dead time</text>"
+        "<line x1='282' y1='178' x2='98' y2='178' stroke='#22D3EE' stroke-width='2'/>"
+        "<line x1='98' y1='178' x2='98' y2='96' stroke='#22D3EE' stroke-width='2'/>"
+        "<polygon points='98,92 93,102 103,102' fill='#22D3EE'/>"
+        "<text x='640' y='168' fill='#94A3B8' font-size='11' text-anchor='middle'>Cmeas(s)</text>"
+        "</svg></div>"
+    )
+
+    class_md = mo.md(
+        r"""
+        ### From the nonlinear model to transfer functions — the class connection
+
+        Everything above is in the time domain, and the simulator integrates the *exact
+        nonlinear* equations — nonlinear because of the product $F_w C$ and the division
+        by $V$. The transfer-function machinery of the course starts by *linearizing*
+        those equations around the operating point. This short section makes that bridge
+        explicit; it is the same loop, in the language of the lectures.
+
+        **Linearization and deviation variables.** At steady state the fibre balance reads
+
+        $$0 = F_s (C_{in} - \bar{C}) - \bar{F}_w \bar{C}$$
+
+        A first-order Taylor expansion around the operating point
+        ($\bar{C} = 3.0$ percent, $\bar{F}_w = 166.7$ litres per minute, $\bar{V} = 2000$ litres),
+        written in deviation variables $C' = C - \bar{C}$, $F_w' = F_w - \bar{F}_w$,
+        $C_{in}' = C_{in} - \bar{C}_{in}$ (deviation variables are why initial conditions
+        become zero), gives a linear first-order model for the chest at constant volume:
+
+        $$\tau \frac{dC'}{dt} + C' = K_p F_w' + K_d C_{in}'$$
+
+        **The process transfer function (first-order plus dead time).** Taking Laplace
+        transforms, the chest alone is first-order, and the measurement adds the dead
+        time — together, the first-order-plus-time-delay (FOPTD) form:
+
+        $$G_p(s) = \frac{C'(s)}{F_w'(s)} = \frac{K_p}{\tau s + 1}, \qquad G_m(s) = e^{-\theta s}, \qquad G_p(s) G_m(s) = \frac{K_p e^{-\theta s}}{\tau s + 1}$$
+
+        with numbers for our operating point:
+
+        - Time constant $\tau = \dfrac{\bar{V}}{F_s + \bar{F}_w} = \dfrac{2000}{266.7} \approx 7.5$ minutes.
+          This is *why* a smaller chest is jumpier (Practice Question 5): halve the volume
+          and you halve $\tau$, so the same tuning is suddenly too aggressive.
+        - Process gain $K_p = -\dfrac{\bar{C}}{F_s + \bar{F}_w} \approx -0.01125$ percent per
+          (litre per minute). The negative sign is the "process gain is negative" point from
+          the model section, now with a number attached.
+        - Disturbance gain $K_d = \dfrac{F_s}{F_s + \bar{F}_w} = 0.375$: a 1-point step in
+          incoming consistency eventually moves the chest consistency by 0.375 points if
+          the controller does nothing.
+
+        **The closed loop.** With $G_c(s) = K_c \left(1 + \frac{1}{\tau_i s} + \tau_d s\right)$
+        for the controller (the course writes the reset and derivative times $\tau_i$ and
+        $\tau_d$; the simulator code calls the same quantities `Ti` and `Td`), $G_v(s) = 1$
+        for the fast linear valve (Assumption 6), and the blocks above, the closed-loop
+        transfer function is the standard form from the lectures and homework:
+
+        $$\frac{C(s)}{C_{sp}(s)} = \frac{G_c G_v G_p}{1 + G_c G_v G_p G_m}, \qquad G_{OL} = G_c G_v G_p G_m$$
+
+        **Why proportional-only leaves offset — the Final Value Theorem.** For a step
+        change, the final value theorem gives the closed-loop gain at $s \to 0$. With
+        proportional-only control, $G_c = K_c$, the loop settles at
+        $\frac{K_c K_p}{1 + K_c K_p} \neq 1$ of the way — a permanent offset, exactly the
+        −0.30 points the simulator shows. With integral action, $G_c$ contains
+        $\frac{1}{\tau_i s}$, the open-loop gain grows without bound as $s \to 0$, the
+        closed-loop ratio goes to 1, and the offset goes to zero.
+
+        **Why dead time destabilizes — phase lag.** The measurement block at frequency
+        $\omega$ is $G_m(j\omega) = e^{-j\theta\omega}$: its amplitude ratio is exactly 1
+        (dead time does not shrink signals) but its phase lag $\phi = -\theta\omega$ grows
+        without bound as frequency rises. Extra phase lag eats the phase margin, which is
+        why doubling $\theta$ in the simulator turns a calm loop into an oscillating one —
+        the frequency-domain view of "the controller is steering by old news."
+        """
     )
 
     tab_dyn = mo.vstack(
@@ -1252,7 +1384,9 @@ def _(
             mo.hstack([primer2, glossary2_box], widths=[2, 1]),
             _banner("4", "The model", "Two balances, one measurement, one controller"),
             pid_md, mo.Html(pid_html),
+            block_md, mo.Html(block_html),
             model_md,
+            class_md,
             learn_callout,
         ]
     )
@@ -1378,7 +1512,7 @@ def _(
         | Fibre balance, perfect mixing (Section 4) | dC/dt = [Fs(Cin − C) − Fw × C] / V | Block 2 — the balances |
         | Measurement with dead time and noise (Section 4) | Cmeas(t) = C(t − θ) + noise(σ) | Block 3 — measurement model |
         | Error and reverse action (Sections 3–4) | e = Csp − Cmeas, controller acts on u = −e | Block 4 — the controller |
-        | Proportional + integral + derivative action (Section 4) | Fw = Fw,bias + Kc [ u + (1/Ti)∫u dt + Td dCmeas/dt ] | Block 4 — the controller |
+        | Proportional + integral + derivative action (Section 4) | Fw = Fw,bias + Kc [ u + (1/τi)∫u dt + τd dCmeas/dt ] | Block 4 — the controller |
         | Valve saturation and anti-windup (Section 4) | Fw limited to 0–350 litres per minute; integral pauses while saturated | Block 4 — the controller |
         | Performance measures (Section 6) | Overshoot, settling time, steady-state error, integral of absolute error | Block 5 — performance measures |
 
@@ -1413,8 +1547,8 @@ def _(
         """
         ### Block 4 — The controller
         <span style='color:#F8FAFC;font-weight:700'>Concept:</span> Three kinds of reaction — to the present error (proportional), to the accumulated error (integral), and to the rate of change of the measurement (derivative) — summed around the steady-state bias flow, then limited by the physical valve.
-        <span style='color:#F8FAFC;font-weight:700'>Formula:</span> Fw = Fw,bias + Kc [ u + (1/Ti)∫u dt + Td dCmeas/dt ], with u = Cmeas − Csp.
-        <span style='color:#F8FAFC;font-weight:700'>Variables:</span> `Kc` — controller gain (litres per minute per percentage point); `Ti` — integral time (minutes); `Td` — derivative time (minutes); `int_u` — the accumulated integral of u.
+        <span style='color:#F8FAFC;font-weight:700'>Formula:</span> Fw = Fw,bias + Kc [ u + (1/τi)∫u dt + τd dCmeas/dt ], with u = Cmeas − Csp.
+        <span style='color:#F8FAFC;font-weight:700'>Variables:</span> `Kc` — controller gain (litres per minute per percentage point); `Ti` — integral (reset) time, written τi in the course notation (minutes); `Td` — derivative time, written τd (minutes); `int_u` — the accumulated integral of u.
         <span style='color:#F8FAFC;font-weight:700'>Try changing it:</span> In the simulator, run the bad-bale scenario with proportional-only control and note the steady-state error, then switch to proportional plus integral without touching the gain — the offset disappears, and only the integral term changed.
 
         """
