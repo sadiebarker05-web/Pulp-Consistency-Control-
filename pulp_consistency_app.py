@@ -1635,7 +1635,9 @@ def _(
         "<p style='color:#CBD5E1;margin:8px 0 0 0'>This website is an AI project. This page "
         "documents how it was planned, built, critiqued, and verified — which AI tools were "
         "used and how, how the work was split between people and AI, the decisions that "
-        "shaped it, and what went wrong and went well along the way.</p></div>"
+        "shaped it, and what went wrong and went well along the way. A theme runs through "
+        "all of it: the site was kept dedicated, at every step, to the theory taught in "
+        "class.</p></div>"
     )
     video_html = mo.Html(
         "<div style='border:2px dashed #334155;border-radius:10px;background:#0B1220;"
@@ -1761,32 +1763,84 @@ def _(
         "</div></div>"
         "</div>"
     )
-    timeline_html = mo.Html(
+    theory_html = mo.Html(
+        "<div style='background:#1E293B;border-left:5px solid #F59E0B;border-radius:10px;"
+        "padding:16px 20px;margin-top:16px'>"
+        "<div style='color:#F59E0B;font-weight:800;font-size:1.1em'>Dedicated to the "
+        "theory taught in class</div>"
+        "<div style='color:#CBD5E1;margin-top:8px;line-height:1.6'>"
+        "<p style='margin:0 0 10px'>This site was never a generic explainer with a course "
+        "theme pasted on. From the model equations onward, it was anchored to Sadie's "
+        "Process Dynamics and Control course — and when the fit was not exact, the site "
+        "was changed, not the theory. The chest model is linearized the way the lectures "
+        "teach it: a first-order Taylor expansion around the operating point, rewritten "
+        "in deviation variables. The final critique round worked directly from Sadie's "
+        "own lecture notes and homework, and the site was revised to match them.</p>"
+        "<p style='margin:0 0 6px'>&#8226; Transfer functions in the homework form: "
+        "Gp(s) = Kp / (&#964;s + 1) with &#964; &#8776; 7.5 min and Kp &#8776; "
+        "&#8722;0.01125, measurement as pure dead time Gm(s) = e^(−θs) — together the "
+        "first-order-plus-time-delay (FOPTD) model named in the lectures.</p>"
+        "<p style='margin:0 0 6px'>&#8226; The Final Value Theorem explains why "
+        "proportional-only control leaves offset and integral action removes it — and "
+        "the simulator shows exactly that: &#8722;0.30 percentage points versus zero.</p>"
+        "<p style='margin:0 0 6px'>&#8226; Dead time is treated as what the course says "
+        "it is: pure phase lag, &#966; = &#8722;&#952;&#969;, with no change in "
+        "amplitude.</p>"
+        "<p style='margin:0'>&#8226; Even the notation matches the course — &#964;i and "
+        "&#964;d for the integral and derivative times — and every constant on the "
+        "teaching pages is derived from the model, not invented for the page.</p>"
+        "</div></div>"
+    )
+
+    def _flow_box(x, y, title, cap1, cap2, stroke, sw=2):
+        cx = x + 136
+        cap2_svg = (
+            f"<text x='{cx}' y='{y + 76}' text-anchor='middle' font-size='13' "
+            f"fill='#CBD5E1'>{cap2}</text>" if cap2 else ""
+        )
+        return (
+            f"<rect x='{x}' y='{y}' width='272' height='92' rx='10' fill='#1E293B' "
+            f"stroke='{stroke}' stroke-width='{sw}'/>"
+            f"<text x='{cx}' y='{y + 34}' text-anchor='middle' font-size='16' "
+            f"font-weight='700' fill='#F8FAFC'>{title}</text>"
+            f"<text x='{cx}' y='{y + 58}' text-anchor='middle' font-size='13' "
+            f"fill='#CBD5E1'>{cap1}</text>" + cap2_svg
+        )
+
+    _flow_svg = (
+        "<svg viewBox='0 0 1240 300' xmlns='http://www.w3.org/2000/svg' "
+        "style='width:100%;height:auto;display:block' font-family='sans-serif'>"
+        "<defs><marker id='fh' markerWidth='9' markerHeight='9' refX='7' refY='3' "
+        "orient='auto'><path d='M0,0 L8,3 L0,6 Z' fill='#5EEAD4'/></marker></defs>"
+        # row 1, left to right
+        + _flow_box(0, 8, "1 · First draft", "Three sections,", "basic layout", "#22C55E")
+        + _flow_box(322, 8, "2 · Redesign", "Hero, clickable diagram,", "five sections", "#22D3EE")
+        + _flow_box(645, 8, "3 · Dark mode", "Four attempts, then", "the inline-style fix", "#22C55E")
+        + _flow_box(967, 8, "4 · Gemini rounds", "Design, edge cases,", "then course theory", "#22D3EE")
+        + "<line x1='278' y1='54' x2='314' y2='54' stroke='#5EEAD4' stroke-width='2.5' marker-end='url(#fh)'/>"
+        + "<line x1='600' y1='54' x2='637' y2='54' stroke='#5EEAD4' stroke-width='2.5' marker-end='url(#fh)'/>"
+        + "<line x1='923' y1='54' x2='959' y2='54' stroke='#5EEAD4' stroke-width='2.5' marker-end='url(#fh)'/>"
+        # down to row 2
+        + "<line x1='1103' y1='106' x2='1103' y2='188' stroke='#5EEAD4' stroke-width='2.5' marker-end='url(#fh)'/>"
+        # row 2, right to left
+        + _flow_box(967, 196, "5 · Quiz polish", "Question cards,", "shuffled answers", "#22C55E")
+        + _flow_box(645, 196, "6 · Class connection", "Block diagram, linearization,", "course &#964; notation", "#22D3EE")
+        + _flow_box(322, 196, "7 · This page", "Written for grading", "", "#F59E0B", 3)
+        + "<line x1='961' y1='242' x2='925' y2='242' stroke='#5EEAD4' stroke-width='2.5' marker-end='url(#fh)'/>"
+        + "<line x1='639' y1='242' x2='602' y2='242' stroke='#5EEAD4' stroke-width='2.5' marker-end='url(#fh)'/>"
+        + "</svg>"
+    )
+    flow_html = mo.Html(
         "<div style='color:#F8FAFC;font-size:1.15em;font-weight:800;margin:18px 0 8px'>"
-        "The road here</div>"
-        "<div style='color:#CBD5E1;line-height:1.9'>"
-        "<span style='color:#5EEAD4;font-weight:700'>First draft</span> — three sections, "
-        "basic layout &nbsp;·&nbsp; "
-        "<span style='color:#5EEAD4;font-weight:700'>Redesign</span> — hero, clickable "
-        "diagram, five sections &nbsp;·&nbsp; "
-        "<span style='color:#5EEAD4;font-weight:700'>Dark mode</span> — four attempts, "
-        "then the inline-style solution &nbsp;·&nbsp; "
-        "<span style='color:#5EEAD4;font-weight:700'>Gemini rounds</span> — design, edge "
-        "cases, then course theory &nbsp;·&nbsp; "
-        "<span style='color:#5EEAD4;font-weight:700'>Quiz polish</span> — question cards, "
-        "shuffled answers &nbsp;·&nbsp; "
-        "<span style='color:#5EEAD4;font-weight:700'>Class connection</span> — block "
-        "diagram, linearization, τ notation &nbsp;·&nbsp; "
-        "<span style='color:#5EEAD4;font-weight:700'>This page</span> — written for grading"
-        "</div>"
-        "<div style='color:#94A3B8;margin-top:10px'>More than twenty published revisions, "
-        "each verified on the live site. The full revision history is public in the "
-        "project's GitHub repository (github.com/sadiebarker05-web/"
+        "The road here</div>" + _flow_svg
+        + "<div style='color:#94A3B8;margin-top:10px'>More than twenty published "
+        "revisions, each verified on the live site. The full revision history is public "
+        "in the project's GitHub repository (github.com/sadiebarker05-web/"
         "Pulp-Consistency-Control-).</div>"
     )
     tab_built = mo.vstack(
         [built_hero, video_html, tools_md, split_html, decisions_md,
-         wrong_right_html, timeline_html]
+         theory_html, wrong_right_html, flow_html]
     )
 
     return (tab_built, tab_dyn, tab_process, tab_sim, tab2, tab3)
