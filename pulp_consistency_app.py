@@ -1495,6 +1495,15 @@ def _(
         "# settling: last time the consistency is more than 0.1 points from the\n"
         "# setpoint after the event; overshoot: how far past the setpoint it went"
     )
+    linear_code = (
+        "# The linearized model at the operating point (Section 4, class connection)\n"
+        "# Deviation variables: C' = C - 3.0, Fw' = Fw - 166.7, Cin' = Cin - 8.0\n"
+        "tau = V_bar / (Fs + Fw_bar)        # 2000 / 266.7 = 7.5 min (time constant)\n"
+        "Kp = -C_bar / (Fs + Fw_bar)        # -3.0 / 266.7 = -0.01125 %/(L/min)\n"
+        "Kd = Fs / (Fs + Fw_bar)            # 100 / 266.7 = 0.375 (disturbance gain)\n"
+        "# Gp(s) = Kp / (tau*s + 1)     Gm(s) = exp(-theta*s)\n"
+        "# Together: the FOPTD form Kp * exp(-theta*s) / (tau*s + 1)"
+    )
 
     concepts_md = mo.md(
         """
@@ -1515,6 +1524,9 @@ def _(
         | Proportional + integral + derivative action (Section 4) | Fw = Fw,bias + Kc [ u + (1/τi)∫u dt + τd dCmeas/dt ] | Block 4 — the controller |
         | Valve saturation and anti-windup (Section 4) | Fw limited to 0–350 litres per minute; integral pauses while saturated | Block 4 — the controller |
         | Performance measures (Section 6) | Overshoot, settling time, steady-state error, integral of absolute error | Block 5 — performance measures |
+        | Linearization and deviation variables (Section 4, class connection) | τ dC′/dt + C′ = Kp Fw′ + Kd Cin′ | Block 6 — the linear model in numbers |
+        | Process and measurement transfer functions (Section 4, class connection) | Gp(s) = Kp/(τs + 1), Gm(s) = e^(−θs) — together the FOPTD form | Block 6 — the linear model in numbers |
+        | Closed-loop transfer function (Section 4, class connection) | C/Csp = GcGvGp / (1 + GcGvGpGm) | Block 6 — and Blocks 1–5 running together in the simulator |
 
         ### Block 1 — Starting condition
         <span style='color:#F8FAFC;font-weight:700'>Concept:</span> A run should start at steady state, so the only movement you see is caused by the event at 5 minutes.
@@ -1562,6 +1574,15 @@ def _(
         <span style='color:#F8FAFC;font-weight:700'>Try changing it:</span> In the simulator, double the controller gain on the bad-bale scenario and compare all four measures — faster settling usually arrives together with more overshoot, and the table makes the trade-off visible.
         """
     )
+    concepts_b6 = mo.md(
+        """
+        ### Block 6 — The linear model in numbers
+        <span style='color:#F8FAFC;font-weight:700'>Concept:</span> The class-connection subsection on the Dynamics & Control tab linearizes the exact nonlinear model around the operating point. There is no Laplace-transform code in the simulator — it integrates the nonlinear equations in the time domain (Blocks 1–5) — but the linear model's three numbers are computed from the same operating point the simulator starts from, and they predict how the simulator behaves.
+        <span style='color:#F8FAFC;font-weight:700'>Formula:</span> τ = V̄ / (Fs + Fw̄) ≈ 7.5 minutes; Kp = −C̄ / (Fs + Fw̄) ≈ −0.01125 percent per (litre per minute); Kd = Fs / (Fs + Fw̄) = 0.375. Together with Gm(s) = e^(−θs), the process-plus-measurement path is the first-order-plus-time-delay form Kp e^(−θs) / (τs + 1), and the closed loop is C/Csp = GcGvGp / (1 + GcGvGpGm).
+        <span style='color:#F8FAFC;font-weight:700'>Variables:</span> `V_bar`, `Fw_bar`, `C_bar` — the operating-point values (2000 litres, 166.7 litres per minute, 3.0 percent); `tau` — time constant (minutes); `Kp` — process gain; `Kd` — disturbance gain.
+        <span style='color:#F8FAFC;font-weight:700'>Try changing it:</span> Halve the chest volume in the simulator (2000 to 1200 litres comes close) and the response speeds up — the linear model says τ falls in proportion. Then check the Final Value Theorem prediction against Block 5's numbers: proportional-only control settles with about −0.30 points of steady-state error, proportional plus integral with about zero.
+        """
+    )
 
     # The code excerpts are rendered as styled HTML, not mo.ui.code_editor:
     # the editor widget renders in an isolated container whose syntax theme
@@ -1599,6 +1620,8 @@ def _(
             _code_block(controller_code),
             concepts_b5,
             _code_block(metrics_code),
+            concepts_b6,
+            _code_block(linear_code),
         ]
     )
 
