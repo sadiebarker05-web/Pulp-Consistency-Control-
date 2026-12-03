@@ -1646,13 +1646,18 @@ def _(
         "class.</p></div>"
     )
     video_html = mo.Html(
-        "<div style='border:2px dashed #334155;border-radius:10px;background:#0B1220;"
-        "padding:26px 24px;text-align:center;margin-top:14px'>"
-        "<div style='font-size:2.2em;color:#22D3EE'>&#9654;</div>"
-        "<div style='color:#F8FAFC;font-weight:800;font-size:1.15em;margin-top:6px'>"
-        "Video presentation — coming soon</div>"
-        "<div style='color:#94A3B8;margin-top:6px'>Sadie's recorded presentation of this "
-        "project will be linked here once it is published on YouTube.</div></div>"
+        "<div style='border:1px solid #334155;border-radius:10px;background:#0B1220;"
+        "padding:20px 24px;margin-top:14px'>"
+        "<div style='color:#F8FAFC;font-weight:800;font-size:1.15em'>"
+        "Video presentation</div>"
+        "<div style='color:#94A3B8;margin:6px 0 12px'>Watch the recorded presentation "
+        "of this project on YouTube:</div>"
+        "<iframe src='https://www.youtube.com/embed/nDKsIzcAELI' "
+        "style='width:100%;aspect-ratio:16/9;border:0;border-radius:8px' "
+        "title='Video presentation' allowfullscreen></iframe>"
+        "<div style='margin-top:10px'><a href='https://youtu.be/nDKsIzcAELI' "
+        "target='_blank' rel='noopener' style='color:#22D3EE'>"
+        "Open the video on YouTube &#8599;</a></div></div>"
     )
     tools_md = mo.md(
         """
