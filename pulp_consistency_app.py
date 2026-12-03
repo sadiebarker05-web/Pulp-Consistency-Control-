@@ -1659,18 +1659,18 @@ def _(
         ### The AI tools — and how each was used
 
         - <span style='color:#F8FAFC;font-weight:700'>Grok (xAI) — where it started.</span> The first experiments were Bode
-          diagrams built with Grok. The results did not fit what Sadie wanted from the
-          websites, so she switched tools before this project began.
+          diagrams built with Grok. The results did not fit what was wanted from the
+          websites, so a switch was made before this project began.
         - <span style='color:#F8FAFC;font-weight:700'>Muse (Meta) — the planning and building partner.</span> All of the planning
           and implementation for this website (and the Bode site before it) was done with
-          Muse, an AI agent Sadie named Bobby. Muse wrote every line of code, published
+          Muse, an AI agent named Bobby. Muse wrote every line of code, published
           each revision, and checked its own work on the live site after every change.
-          Sadie's instructions — the prompts — were the specification it built to.
+          The instructions given to it — the prompts — were the specification it built to.
         - <span style='color:#F8FAFC;font-weight:700'>Gemini (Google) — the critic.</span> Throughout the project, Gemini ran a
           continuous critique-and-improvement loop: three formal rounds of review
           (design and pedagogy; edge cases and polish; and alignment with the course's
-          lecture notes and homework), whose recommendations Sadie reviewed and Muse
-          implemented.
+          lecture notes and homework), whose recommendations were reviewed jointly and
+          implemented by Muse.
         - <span style='color:#F8FAFC;font-weight:700'>The supporting stack (not AI):</span> Python with the Marimo framework —
           the whole app runs in the visitor's browser as WebAssembly — matplotlib for the
           plots, and GitHub with GitHub Actions and Pages for version control and hosting.
@@ -1706,7 +1706,7 @@ def _(
         ### Landmark decisions
 
         - <span style='color:#F8FAFC;font-weight:700'>Plan before building.</span> Every stage started as a written plan that
-          Sadie reviewed and approved in her own words before any code was written —
+          was reviewed and approved before any code was written —
           including the model equations and the steady-state numbers, checked by hand
           (100 litres per minute of 8 percent stock needs about 166.7 litres per minute
           of water to make 3.0 percent).
